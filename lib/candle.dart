@@ -123,15 +123,17 @@ List<Candle> generateOlderCandlesPage(
 /// update the last candle in place (R-DATA-12: a still-forming bar); every
 /// [ticksPerBar]th tick rolls over into a brand-new candle instead
 /// (R-DATA-9: appending must not disturb pan/zoom). Returns the updated
-/// list and the (possibly reset) tick count.
+/// list and the (possibly reset) tick count. [volatility] scales the size of
+/// a tick's move.
 (List<Candle> candles, int ticksInBar) tickLiveCandles(
   List<Candle> candles, {
   required int ticksInBar,
   required int ticksPerBar,
   required math.Random random,
+  double volatility = 1,
 }) {
   final last = candles.last;
-  final drift = (random.nextDouble() - 0.5) * 0.6;
+  final drift = (random.nextDouble() - 0.5) * 0.6 * volatility;
   final newClose = math.max(0.5, last.close + drift);
   final nextTicksInBar = ticksInBar + 1;
 
