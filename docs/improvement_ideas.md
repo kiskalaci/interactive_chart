@@ -73,18 +73,18 @@ items 1–4 help. The result could be published next to the coverage report.
 
 ## Animations
 
-- **Smooth autoscale.** Ease `valueMin`/`valueMax` towards the target with a
+- **Smooth autoscale.** ✅ Ease `valueMin`/`valueMax` towards the target with a
   short spring instead of snapping on each new visible range. The most
   noticeable polish item.
-- **Momentum pan.** There is no fling yet. A `FrictionSimulation` on drag end,
+- **Momentum pan.** ✅ There is no fling yet. A `FrictionSimulation` on drag end,
   with a bounce at the overscroll limit, makes touch feel native.
-- **Animated jump.** `animateToLatest({duration, curve})` on the controller,
+- **Animated jump.** ✅ `animateToLatest({duration, curve})` on the controller,
   alongside `jumpToLatest`.
 - **Live ticks.**
   - Tween the last candle's close and the line's endpoint between updates.
   - Briefly flash the `PriceTagLayer` green or red on an up or down tick.
   - Optional countdown to bar close under the tag.
-- **Entrance (opt-in).** The line draws itself in (trimmed with `PathMetric`)
+- **Entrance (opt-in).** ✅ (a sweep-in reveal for the whole chart) The line draws itself in (trimmed with `PathMetric`)
   and candles grow from their open price.
 - **Crosshair.** Ease the snap between slots and fade the badges in and out.
 

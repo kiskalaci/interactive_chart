@@ -2,7 +2,10 @@ import "dart:async";
 import "dart:math" as math;
 
 import "package:flutter/gestures.dart";
+import "package:flutter/physics.dart";
+import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
+import "package:interactive_chart/src/chart_animations.dart";
 import "package:interactive_chart/src/time_axis/time_axis.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -25,6 +28,7 @@ export "package:interactive_chart/src/value_axis/value_axis.dart";
 export "package:interactive_chart/src/value_axis/value_axis_config.dart";
 export "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 export "package:interactive_chart/src/chart_anchor.dart";
+export "package:interactive_chart/src/chart_animations.dart";
 export "package:interactive_chart/src/typedefs/index_range.dart";
 export "package:interactive_chart/src/typedefs/value_range.dart";
 export "package:interactive_chart/src/controller.dart";
@@ -52,6 +56,7 @@ class InteractiveChart<T> extends StatefulWidget {
     this.zoomEnabled = true,
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
+    this.animations = ChartAnimations.none,
     this.onVisibleRangeChanged,
     this.onIndexHighlighted,
     super.key,
@@ -101,6 +106,9 @@ class InteractiveChart<T> extends StatefulWidget {
   /// disables the minimum) for a more eager vertical pan. Does not affect
   /// wheel or trackpad scrolling.
   final double verticalPanThreshold;
+
+  /// Which animations to play (see [ChartAnimations]). None by default.
+  final ChartAnimations animations;
   final void Function(int start, int end)? onVisibleRangeChanged;
   final void Function(int? index)? onIndexHighlighted;
 
@@ -108,7 +116,8 @@ class InteractiveChart<T> extends StatefulWidget {
   State<InteractiveChart<T>> createState() => _InteractiveChartState<T>();
 }
 
-class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
+class _InteractiveChartState<T> extends State<InteractiveChart<T>>
+    with TickerProviderStateMixin {
   late InteractiveChartContext ctx;
   InteractiveChartController? _ownedController;
 
@@ -154,6 +163,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// Pointers currently down on the viewport.
   int _activePointers = 0;
 
+  /// What kind of pointer went down last: a mouse drag never flings.
+  PointerDeviceKind? _lastPointerKind;
+
+  /// Whether the current gesture has been dragging the crosshair, which must
+  /// not fling the chart when the finger lifts.
+  bool _crosshairDragged = false;
+
   /// Whether a second pointer has joined since the first one went down. The
   /// scale gesture restarts when a finger is added or lifted, and after that
   /// the touch-down position is no longer where the remaining finger is.
@@ -190,7 +206,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     ctx
       ..setSlotCount(widget.data.length)
       ..addListener(_onContextChanged);
-    ctx.viewChanges.addListener(_onViewChanged);
+    ctx
+      ..animations = widget.animations
+      ..scrollAnimator = _animateScrollTo
+      ..viewChanges.addListener(_onViewChanged);
     _attachController();
     // Prevents the browser's native "swipe to navigate back/forward" for
     // horizontal trackpad scroll while the pointer is over the chart —
@@ -216,6 +235,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   @override
   void didUpdateWidget(covariant InteractiveChart<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
+    ctx.animations = widget.animations;
     _autoscaleDirty = true;
     ctx.bumpDataRevision();
     if (widget.data.length != oldWidget.data.length) {
@@ -286,6 +306,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   @override
   void dispose() {
     _longPressTimer?.cancel();
+    _extentTicker?.dispose();
+    _scrollAnimation.dispose();
     widget.controller?.detach(ctx);
     ctx.removeListener(_onContextChanged);
     ctx.viewChanges.removeListener(_onViewChanged);
@@ -341,10 +363,153 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           hi += 0.5;
         }
         final pad = (hi - lo) * 0.05;
-        ctx.setValueExtent(lo - pad, hi + pad);
+        _setAutoscaledExtent(lo - pad, hi + pad);
       }
+    } else {
+      _stopExtentTicker();
     }
     ctx.valueTicks = niceValueTicks(ctx.valueMin, ctx.valueMax);
+  }
+
+  // --- animation: autoscale --------------------------------------------
+
+  double _targetMin = 0;
+  double _targetMax = 1;
+  Ticker? _extentTicker;
+  Duration _lastExtentTick = Duration.zero;
+
+  /// Whether the extent has been set from real data, so the first layout
+  /// snaps and only later changes ease.
+  bool _extentSettled = false;
+
+  /// Sets the autoscaled extent, easing towards it when
+  /// [ChartAnimations.autoscale] is set.
+  void _setAutoscaledExtent(double min, double max) {
+    _targetMin = min;
+    _targetMax = max;
+    final duration = widget.animations.autoscale;
+    final canEase =
+        duration != null &&
+        duration > Duration.zero &&
+        _extentSettled &&
+        widget.data.isNotEmpty;
+    _extentSettled = widget.data.isNotEmpty && ctx.viewportWidth > 0;
+    if (!canEase) {
+      _stopExtentTicker();
+      ctx.setValueExtent(min, max);
+      return;
+    }
+    if (ctx.valueMin == min && ctx.valueMax == max) {
+      _stopExtentTicker();
+      return;
+    }
+    final ticker = _extentTicker ??= createTicker(_onExtentTick);
+    if (!ticker.isActive) {
+      _lastExtentTick = Duration.zero;
+      ticker.start();
+    }
+  }
+
+  void _stopExtentTicker() {
+    if (_extentTicker?.isActive ?? false) {
+      _extentTicker!.stop();
+    }
+  }
+
+  void _onExtentTick(Duration elapsed) {
+    final duration = widget.animations.autoscale;
+    if (!mounted || !ctx.autoscale || duration == null) {
+      _stopExtentTicker();
+      return;
+    }
+    final dt = (elapsed - _lastExtentTick).inMicroseconds / 1e6;
+    _lastExtentTick = elapsed;
+    // Exponential approach: about 95 % of the way after [duration]. It needs
+    // no start state, so a new target mid-way simply turns it around.
+    final tau = duration.inMicroseconds / 1e6 / 3;
+    final k = 1 - math.exp(-dt / tau);
+    var min = ctx.valueMin + (_targetMin - ctx.valueMin) * k;
+    var max = ctx.valueMax + (_targetMax - ctx.valueMax) * k;
+    final tolerance = (_targetMax - _targetMin) * 0.002;
+    if ((min - _targetMin).abs() <= tolerance &&
+        (max - _targetMax).abs() <= tolerance) {
+      min = _targetMin;
+      max = _targetMax;
+      _stopExtentTicker();
+    }
+    ctx
+      ..setValueExtent(min, max)
+      ..refreshView();
+  }
+
+  // --- animation: scroll (fling and animateToLatest) --------------------
+
+  /// Drives the scroll offset itself: its value is the offset.
+  late final AnimationController _scrollAnimation =
+      AnimationController.unbounded(vsync: this)
+        ..addListener(_onScrollAnimation);
+
+  /// What the animation last set, to notice when something else moved the
+  /// view (a touch, a wheel, a controller jump) and let go of it.
+  double? _animatedOffset;
+  double? _animatedSlotExtent;
+
+  void _onScrollAnimation() {
+    if (!mounted) {
+      return;
+    }
+    if (_animatedOffset != null &&
+        (ctx.scrollOffset != _animatedOffset ||
+            ctx.slotExtent != _animatedSlotExtent)) {
+      _scrollAnimation.stop(); // someone else took over
+      return;
+    }
+    ctx.jumpTo(_scrollAnimation.value);
+    final clamped = ctx.scrollOffset != _scrollAnimation.value;
+    _animatedOffset = ctx.scrollOffset;
+    _animatedSlotExtent = ctx.slotExtent;
+    if (clamped) {
+      _scrollAnimation.stop(canceled: false); // reached an edge
+    }
+  }
+
+  void _stopScrollAnimation() {
+    if (_scrollAnimation.isAnimating) {
+      _scrollAnimation.stop();
+    }
+  }
+
+  void _beginScrollAnimation() {
+    _scrollAnimation.stop();
+    _animatedOffset = null;
+    _scrollAnimation.value = ctx.scrollOffset;
+    _animatedOffset = ctx.scrollOffset;
+    _animatedSlotExtent = ctx.slotExtent;
+  }
+
+  Future<bool> _animateScrollTo(
+    double target,
+    Duration duration,
+    Curve curve,
+  ) async {
+    _beginScrollAnimation();
+    try {
+      await _scrollAnimation
+          .animateTo(target, duration: duration, curve: curve)
+          .orCancel;
+    } on TickerCanceled {
+      return false;
+    }
+    return mounted && (ctx.scrollOffset - target).abs() < 0.5;
+  }
+
+  /// Keeps the chart gliding at [velocity] (scroll pixels per second) after a
+  /// touch drag ends, slowing by friction.
+  void _fling(double velocity) {
+    _beginScrollAnimation();
+    _scrollAnimation.animateWith(
+      FrictionSimulation(0.135, ctx.scrollOffset, velocity),
+    );
   }
 
   /// [layer]'s extent over `[start, end)`. A very wide range (zoomed out
@@ -432,6 +597,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   // --- gestures -------------------------------------------------------
 
   void _onScaleStart(ScaleStartDetails details) {
+    _crosshairDragged = false;
     _gestureStartSlotExtent = ctx.slotExtent;
     // A lone finger's recorded touch-down is the focal point the gesture
     // started from, before the slop was crossed. It is only valid for a
@@ -454,6 +620,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_crosshairActive) {
+      _crosshairDragged = true;
       return; // the finger is dragging the crosshair, not the chart
     }
     final startExtent = _gestureStartSlotExtent;
@@ -512,6 +679,17 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
+    final flings =
+        widget.animations.fling &&
+        widget.panEnabled &&
+        !_crosshairDragged &&
+        _lastPointerKind != PointerDeviceKind.mouse &&
+        details.pointerCount == 0;
+    // Dragging the content left scrolls right, so the sign flips.
+    final velocity = -details.velocity.pixelsPerSecond.dx;
+    if (flings && velocity.abs() > kMinFlingVelocity) {
+      _fling(velocity);
+    }
     _gestureStartSlotExtent = null;
     _gestureStartFocalX = null;
     _gestureStartFocalY = null;
@@ -809,7 +987,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         key: _viewportKey,
         width: viewportWidth,
         height: viewportHeight,
-        child: ClipRect(child: _buildLayers(viewportWidth, viewportHeight)),
+        child: _Reveal(
+          duration: widget.animations.reveal,
+          child: _buildLayers(viewportWidth, viewportHeight),
+        ),
       );
 
       final valueAxisWidget = !showValueAxis
@@ -919,6 +1100,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           return;
         }
         _activePointers++;
+        _lastPointerKind = event.kind;
+        _stopScrollAnimation();
         if (_activePointers == 1) {
           _lastPointerDownX = event.localPosition.dx;
           _lastPointerDownY = event.localPosition.dy;
@@ -955,4 +1138,67 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       ),
     );
   }
+}
+
+/// Clips its child to the viewport, and on first appearance sweeps it in
+/// from the left over [duration] (not at all when null).
+class _Reveal extends StatefulWidget {
+  const _Reveal({required this.duration, required this.child});
+
+  final Duration? duration;
+  final Widget child;
+
+  @override
+  State<_Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<_Reveal> with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    final duration = widget.duration;
+    if (duration != null && duration > Duration.zero) {
+      _controller = AnimationController(vsync: this, duration: duration)
+        ..forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) {
+      return ClipRect(child: widget.child);
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) => ClipRect(
+        clipper: controller.isCompleted
+            ? null
+            : _RevealClipper(Curves.easeOutCubic.transform(controller.value)),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _RevealClipper extends CustomClipper<Rect> {
+  const _RevealClipper(this.fraction);
+
+  final double fraction;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width * fraction, size.height);
+
+  @override
+  bool shouldReclip(_RevealClipper old) => old.fraction != fraction;
 }

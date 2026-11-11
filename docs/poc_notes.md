@@ -159,6 +159,28 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   layer that draws something for the highlighted slot must override
   `dependsOnHighlight`. Hovering a projected slot reads only the newest
   bars' times, so its cost does not grow with the data length.
+- **Animations, all opt-in** (`ChartAnimations`, passed as
+  `InteractiveChart.animations`; the default `ChartAnimations.none` changes
+  nothing, `ChartAnimations.smooth` turns everything on).
+  - *Smooth autoscale* (`autoscale`): the value extent eases to a new
+    autoscaled extent with an exponential approach (about 95 % after the
+    duration), so a new target mid-way just turns it around. The first
+    layout and a manual (non-autoscale) extent never animate. Each step
+    notifies only the view listeners, so `onVisibleRangeChanged` is not
+    called every frame.
+  - *Momentum pan* (`fling`): a touch drag keeps gliding on release under a
+    `FrictionSimulation`, and stops at the edges. A mouse drag, and dragging
+    the crosshair, never fling. A touch, a wheel, a zoom or a controller
+    jump takes over: the animation notices that the offset is no longer the
+    one it set and lets go. There is no elastic bounce: the existing
+    overscroll limit is a hard stop.
+  - *`animateToLatest`* on the controller glides to the newest data and then
+    pins there like `jumpToLatest`. It returns when the glide ends, even if
+    something interrupted it (then without pinning). `jumpToStart` is its
+    instant counterpart for the oldest data.
+  - *Reveal* (`reveal`): the viewport sweeps in from the left on first show.
+    It does not replay on data changes.
+  - *Latest value* (`latest`) is described under the live-tick tween.
 - **Visible range is exact.** `[visibleStart, visibleEnd)` holds precisely the
   slots that overlap the viewport; a slot starting on the right edge is not
   counted.
