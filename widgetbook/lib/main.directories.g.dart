@@ -11,6 +11,8 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
+import 'package:interactive_chart_widgetbook/widgets/animations_widgetbook.dart'
+    as _interactive_chart_widgetbook_widgets_animations_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/events_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_events_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/interactive_chart_widgetbook.dart'
@@ -23,6 +25,11 @@ final directories = <_widgetbook.WidgetbookNode>[
   _widgetbook.WidgetbookComponent(
     name: 'InteractiveChart',
     useCases: [
+      _widgetbook.WidgetbookUseCase(
+        name: 'Animations',
+        builder: _interactive_chart_widgetbook_widgets_animations_widgetbook
+            .animationsUseCase,
+      ),
       _widgetbook.WidgetbookUseCase(
         name: 'Chart (subscription + pagination)',
         builder:

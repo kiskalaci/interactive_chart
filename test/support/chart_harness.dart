@@ -43,6 +43,7 @@ class ChartHarness<T> {
     this.zoomEnabled = true,
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
+    this.animations = ChartAnimations.none,
     this.valueAxis = const ValueAxisConfig(),
     this.timeAxis = const TimeAxisConfig(),
   });
@@ -57,6 +58,7 @@ class ChartHarness<T> {
   final bool zoomEnabled;
   final bool crosshairEnabled;
   final double verticalPanThreshold;
+  final ChartAnimations animations;
   final double maxSlotExtent;
   final ValueAxisConfig? valueAxis;
   final TimeAxisConfig? timeAxis;
@@ -80,6 +82,7 @@ class ChartHarness<T> {
       zoomEnabled: zoomEnabled,
       crosshairEnabled: crosshairEnabled,
       verticalPanThreshold: verticalPanThreshold,
+      animations: animations,
       valueAxis: valueAxis,
       timeAxis: timeAxis,
       layers: [...?layers?.call(), ContextProbe<T>((c) => ctx = c)],
