@@ -180,7 +180,18 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
     instant counterpart for the oldest data.
   - *Reveal* (`reveal`): the viewport sweeps in from the left on first show.
     It does not replay on data changes.
-  - *Latest value* (`latest`) is described under the live-tick tween.
+  - *Latest value* (`latest`): when a live tick changes the newest datum in
+    place, `CandleLayer` moves the last candle's close, high and low, and
+    `LineLayer` the last point (and its latest-point marker), to the new
+    value over the duration (`LatestTween`,
+    `lib/src/painting/latest_tween.dart`). Only the same datum with a new
+    value animates: a new bar, a missing value (NaN) or a start that is not
+    finite shows at once, and a new target mid-way starts from where the
+    value is. Other layers and other data never tween.
+  - *Price tag flash* is a layer option, not part of `ChartAnimations`:
+    `PriceTagLayer.flashUpColor` / `flashDownColor` flash the tag on a rise
+    or fall of the latest value and fade back to `tagColor` over
+    `flashDuration`. Off while both are null.
 - **Visible range is exact.** `[visibleStart, visibleEnd)` holds precisely the
   slots that overlap the viewport; a slot starting on the right edge is not
   counted.
