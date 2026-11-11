@@ -8,6 +8,7 @@ export "package:interactive_chart/src/value_axis/value_axis.dart";
 export "package:interactive_chart/src/value_axis/value_axis_config.dart";
 export "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 export "package:interactive_chart/src/chart_anchor.dart";
+export "package:interactive_chart/src/chart_animations.dart";
 export "package:interactive_chart/src/typedefs/index_range.dart";
 export "package:interactive_chart/src/typedefs/value_range.dart";
 export "package:interactive_chart/src/controller.dart";

@@ -1,3 +1,4 @@
+import "package:flutter/animation.dart";
 import "package:flutter/foundation.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/typedefs/index_range.dart";
@@ -61,6 +62,43 @@ class InteractiveChartController extends ChangeNotifier {
     // Stay against the right edge if the viewport narrows afterwards (for
     // example when the value-axis gutter grows for the new range).
     ctx.pinTo(() => ctx.contentExtent - ctx.viewportWidth);
+  }
+
+  /// Scrolls to the oldest data, against the left edge.
+  void jumpToStart() {
+    final ctx = _ctx;
+    if (ctx == null) {
+      return;
+    }
+    ctx.jumpTo(ctx.minScrollOffset);
+  }
+
+  /// Glides to the newest data over [duration] along [curve], then stays
+  /// against the right edge like [jumpToLatest]. Touching the chart, or any
+  /// other move of the view, interrupts it where it is. The returned future
+  /// completes when the glide has ended, interrupted or not. Without a
+  /// mounted chart it does nothing; with a zero [duration] it jumps.
+  Future<void> animateToLatest({
+    Duration duration = const Duration(milliseconds: 350),
+    Curve curve = Curves.easeOutCubic,
+  }) async {
+    final ctx = _ctx;
+    if (ctx == null) {
+      return;
+    }
+    final animator = ctx.scrollAnimator;
+    if (animator == null || duration == Duration.zero) {
+      jumpToLatest();
+      return;
+    }
+    final arrived = await animator(
+      ctx.contentExtent - ctx.viewportWidth,
+      duration,
+      curve,
+    );
+    if (arrived && _ctx == ctx) {
+      ctx.pinTo(() => ctx.contentExtent - ctx.viewportWidth);
+    }
   }
 
   void clearHighlight() => _ctx?.setHighlighted(null);

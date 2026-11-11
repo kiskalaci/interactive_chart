@@ -1,6 +1,8 @@
 import "dart:math" as math;
 
+import "package:flutter/animation.dart";
 import "package:flutter/foundation.dart";
+import "package:interactive_chart/src/chart_animations.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
@@ -37,6 +39,21 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Notifies when [highlightedIndex] or [highlightedProjectedTime] changes,
   /// and for nothing else.
   Listenable get highlightChanges => _highlight;
+
+  /// Which animations the chart plays. Layers read it to tween their own
+  /// content (see [ChartAnimations.latest]).
+  ChartAnimations animations = ChartAnimations.none;
+
+  /// Set by the chart while it is mounted: scrolls to `target` over
+  /// `duration` along `curve`, and completes with true if it got there, false
+  /// if something else moved the view (or the chart went away) first.
+  Future<bool> Function(double target, Duration duration, Curve curve)?
+  scrollAnimator;
+
+  /// Tells the view listeners that the value extent changed outside a
+  /// gesture, as an animation step does. Controller listeners and the
+  /// visible-range callbacks are not called: nothing they report changed.
+  void refreshView() => _view.fire();
 
   void _notifyView() {
     _view.fire();
@@ -319,6 +336,7 @@ class InteractiveChartContext extends ChangeNotifier {
 
   @override
   void dispose() {
+    scrollAnimator = null;
     _view.dispose();
     _highlight.dispose();
     super.dispose();
