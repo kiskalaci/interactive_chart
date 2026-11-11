@@ -6,6 +6,7 @@ import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
+import "package:interactive_chart/src/painting/latest_tween.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 import "package:interactive_chart/src/value_axis/block_extents.dart";
@@ -23,6 +24,10 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 /// for a margin beyond the view, so a pan within it moves the painted line
 /// instead of painting it again. Zoomed out past a pixel per slot, each pixel
 /// column keeps only its first, lowest, highest and last point.
+///
+/// With `ChartAnimations.latest`, a live tick that changes the newest value
+/// in place moves the last point (and the latest-point marker) to it instead
+/// of jumping.
 ///
 /// With [fill], the area under the line is shaded with a vertical gradient:
 /// strongest ([fillTopOpacity]) at the highest point of the line in view,
@@ -100,13 +105,37 @@ class LineLayer<T> extends ChartLayer<T> {
     return lo == null || hi == null ? null : (lo, hi);
   }
 
+  /// The value of datum [i], with [live] standing in for the newest datum's
+  /// while a live tick is animating (see `ChartAnimations.latest`).
+  double _valueAt(List<T> data, int i, double? live) =>
+      live != null && i == data.length - 1 ? live : valueOf(data[i]);
+
   @override
   Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+    final duration = ctx.animations.latest;
+    if (duration == null || data.isEmpty) {
+      return _buildLine(size, ctx, data, null);
+    }
+    return LatestTween<double>(
+      index: data.length - 1,
+      target: valueOf(data.last),
+      duration: duration,
+      lerp: LatestTween.lerpDouble,
+      builder: (context, live) => _buildLine(size, ctx, data, live),
+    );
+  }
+
+  Widget _buildLine(
+    Size size,
+    InteractiveChartContext ctx,
+    List<T> data,
+    double? live,
+  ) {
     final interactive = onPointTap != null || onPointHover != null;
     // The fill's gradient starts at the highest point in view, so a pan
     // that moves it repaints the fill.
     final fillTop = fill ? _highestVisibleY(size, ctx, data) : null;
-    final marker = _latestPointMarker(ctx, data);
+    final marker = _latestPointMarker(ctx, data, live);
 
     final line = BufferedLayer<_Line>(
       ctx: ctx,
@@ -118,10 +147,11 @@ class LineLayer<T> extends ChartLayer<T> {
         ctx.valueMax,
         size.height,
         fillTop,
+        live,
       ),
       compute: (start, end) => ctx.slotExtent < 1
-          ? _columnLine(ctx, data, start, end, withTargets: interactive)
-          : _line(ctx, data, start, end, withTargets: interactive),
+          ? _columnLine(ctx, data, start, end, live, withTargets: interactive)
+          : _line(ctx, data, start, end, live, withTargets: interactive),
       paintersOf: (content) => [
         if (fillTop != null && content.runs.isNotEmpty)
           (
@@ -194,7 +224,8 @@ class LineLayer<T> extends ChartLayer<T> {
     InteractiveChartContext ctx,
     List<T> data,
     int start,
-    int end, {
+    int end,
+    double? live, {
     required bool withTargets,
   }) {
     final targets = <Rect>[];
@@ -202,7 +233,7 @@ class LineLayer<T> extends ChartLayer<T> {
     final runs = <List<Offset>>[];
     var inRun = false;
     for (var i = start; i < end && i < data.length; i++) {
-      final v = valueOf(data[i]);
+      final v = _valueAt(data, i, live);
       if (v.isNaN || v.isInfinite) {
         inRun = false;
         continue;
@@ -237,7 +268,8 @@ class LineLayer<T> extends ChartLayer<T> {
     InteractiveChartContext ctx,
     List<T> data,
     int start,
-    int end, {
+    int end,
+    double? live, {
     required bool withTargets,
   }) {
     final targets = <Rect>[];
@@ -260,7 +292,7 @@ class LineLayer<T> extends ChartLayer<T> {
       }
       final picked = {first, low, high, last}.toList()..sort();
       for (final i in picked) {
-        final point = Offset(ctx.xOf(i), ctx.yOf(valueOf(data[i])));
+        final point = Offset(ctx.xOf(i), ctx.yOf(_valueAt(data, i, live)));
         if (inRun) {
           runs.last.add(point);
         } else {
@@ -287,7 +319,7 @@ class LineLayer<T> extends ChartLayer<T> {
         column = col;
         any = false;
       }
-      final v = valueOf(data[i]);
+      final v = _valueAt(data, i, live);
       if (v.isNaN || v.isInfinite) {
         continue;
       }
@@ -311,13 +343,17 @@ class LineLayer<T> extends ChartLayer<T> {
     return (runs: runs, targets: targets, targetIndices: targetIndices);
   }
 
-  Widget? _latestPointMarker(InteractiveChartContext ctx, List<T> data) {
+  Widget? _latestPointMarker(
+    InteractiveChartContext ctx,
+    List<T> data,
+    double? live,
+  ) {
     final builder = latestPointBuilder;
     final last = data.length - 1;
     if (builder == null || last < ctx.visibleStart || last >= ctx.visibleEnd) {
       return null;
     }
-    final v = valueOf(data[last]);
+    final v = _valueAt(data, last, live);
     if (v.isNaN || v.isInfinite) {
       return null;
     }

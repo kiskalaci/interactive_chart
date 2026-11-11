@@ -5,6 +5,7 @@ import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
+import "package:interactive_chart/src/painting/latest_tween.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 
@@ -21,6 +22,10 @@ import "package:interactive_chart/src/typedefs/value_range.dart";
 /// The candles are computed for a margin of slots beyond each edge of the
 /// view and painted once; a pan that stays within that margin moves the
 /// painted picture instead of painting it again (see [BufferedLayer]).
+///
+/// With `ChartAnimations.latest`, a live tick that updates the newest candle
+/// in place moves its close, high and low to the new values instead of
+/// jumping; a new candle appearing is not animated.
 ///
 /// Zoomed out past a pixel per slot (a `minSlotExtent` below 1), the candles
 /// of each pixel column are merged into one: first open, highest high, lowest
@@ -56,6 +61,15 @@ class CandleLayer<T> extends ChartLayer<T> {
 
   bool _isGap(double v) => v.isNaN || v.isInfinite;
 
+  // The high, low and close of datum i, with [live] standing in for the
+  // newest datum's while a live tick is animating (`ChartAnimations.latest`).
+  double _highAt(List<T> data, int i, _Live? live) =>
+      live != null && i == data.length - 1 ? live.$1 : highOf(data[i]);
+  double _lowAt(List<T> data, int i, _Live? live) =>
+      live != null && i == data.length - 1 ? live.$2 : lowOf(data[i]);
+  double _closeAt(List<T> data, int i, _Live? live) =>
+      live != null && i == data.length - 1 ? live.$3 : closeOf(data[i]);
+
   @override
   ValueRange? extentFor(List<T> data, int start, int end) {
     double? lo, hi;
@@ -76,6 +90,30 @@ class CandleLayer<T> extends ChartLayer<T> {
 
   @override
   Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+    final duration = ctx.animations.latest;
+    if (duration == null || data.isEmpty) {
+      return _buildCandles(size, ctx, data, null);
+    }
+    final last = data.last;
+    return LatestTween<_Live>(
+      index: data.length - 1,
+      target: (highOf(last), lowOf(last), closeOf(last)),
+      duration: duration,
+      lerp: (a, b, t) => (
+        LatestTween.lerpDouble(a.$1, b.$1, t),
+        LatestTween.lerpDouble(a.$2, b.$2, t),
+        LatestTween.lerpDouble(a.$3, b.$3, t),
+      ),
+      builder: (context, live) => _buildCandles(size, ctx, data, live),
+    );
+  }
+
+  Widget _buildCandles(
+    Size size,
+    InteractiveChartContext ctx,
+    List<T> data,
+    _Live? live,
+  ) {
     final interactive = onTap != null || onHover != null;
     final slotExtent = ctx.slotExtent;
     // A hit column is a slot wide, or a pixel when one candle stands for the
@@ -90,11 +128,12 @@ class CandleLayer<T> extends ChartLayer<T> {
         ctx.valueMin,
         ctx.valueMax,
         size.height,
+        live,
       ),
       compute: (start, end) {
         final shapes = slotExtent < 1
-            ? _columnShapes(ctx, data, start, end)
-            : _shapes(ctx, data, start, end);
+            ? _columnShapes(ctx, data, start, end, live)
+            : _shapes(ctx, data, start, end, live);
         return (
           shapes: shapes,
           // Each candle answers for its whole slot column, top to bottom.
@@ -158,6 +197,7 @@ class CandleLayer<T> extends ChartLayer<T> {
     List<T> data,
     int start,
     int end,
+    _Live? live,
   ) {
     final candles = <CandleShape>[];
     int? column;
@@ -190,11 +230,10 @@ class CandleLayer<T> extends ChartLayer<T> {
     }
 
     for (var i = start; i < end && i < data.length; i++) {
-      final datum = data[i];
-      final open = openOf(datum);
-      final high = highOf(datum);
-      final low = lowOf(datum);
-      final close = closeOf(datum);
+      final open = openOf(data[i]);
+      final high = _highAt(data, i, live);
+      final low = _lowAt(data, i, live);
+      final close = _closeAt(data, i, live);
       if (_isGap(open) || _isGap(high) || _isGap(low) || _isGap(close)) {
         continue;
       }
@@ -225,17 +264,17 @@ class CandleLayer<T> extends ChartLayer<T> {
     List<T> data,
     int start,
     int end,
+    _Live? live,
   ) {
     final bodyWidth = math.max(minBodyWidth, ctx.slotExtent * bodyWidthRatio);
     final thin = ctx.slotExtent < 2;
     final candles = <CandleShape>[];
 
     for (var i = start; i < end && i < data.length; i++) {
-      final datum = data[i];
-      final o = openOf(datum);
-      final h = highOf(datum);
-      final l = lowOf(datum);
-      final c = closeOf(datum);
+      final o = openOf(data[i]);
+      final h = _highAt(data, i, live);
+      final l = _lowAt(data, i, live);
+      final c = _closeAt(data, i, live);
       if (_isGap(o) || _isGap(h) || _isGap(l) || _isGap(c)) {
         continue;
       }
@@ -271,3 +310,6 @@ class CandleLayer<T> extends ChartLayer<T> {
 /// A [CandleLayer]'s computed content: the candles, and their hit columns
 /// when the layer has callbacks.
 typedef _Candles = ({List<CandleShape> shapes, List<Rect> columns});
+
+/// The animated parts of the newest candle: high, low and close.
+typedef _Live = (double, double, double);

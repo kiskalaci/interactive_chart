@@ -26,6 +26,9 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     this.lineColor = const Color(0xFF111111),
     this.tagColor = const Color(0xFF111111),
     this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
+    this.flashUpColor,
+    this.flashDownColor,
+    this.flashDuration = const Duration(milliseconds: 600),
   }) : assert(precision >= 0, "precision must not be negative");
 
   /// The value of a datum that the tag follows, e.g. a candle's close.
@@ -43,6 +46,20 @@ class PriceTagLayer<T> extends ChartLayer<T> {
 
   /// Style of the tag text.
   final TextStyle textStyle;
+
+  /// Colour the tag flashes when the latest value moves up, fading back to
+  /// [tagColor] over [flashDuration]. With both this and [flashDownColor]
+  /// null (the default) the tag does not flash. If only one is set, a move
+  /// the other way flashes [tagColor] (no flash).
+  final Color? flashUpColor;
+
+  /// Colour the tag flashes when the latest value moves down.
+  final Color? flashDownColor;
+
+  /// How long a flash takes to fade.
+  final Duration flashDuration;
+
+  bool get _flashes => flashUpColor != null || flashDownColor != null;
 
   static const _tagPadding = EdgeInsets.symmetric(horizontal: 4, vertical: 3);
 
@@ -91,12 +108,12 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     if (value == null) {
       return null;
     }
-    return IgnorePointer(
+    Widget tag(Color color) => IgnorePointer(
       child: CustomSingleChildLayout(
         delegate: _TagLayoutDelegate(centerY: ctx.yOf(value)),
         child: Container(
           padding: _tagPadding,
-          color: tagColor,
+          color: color,
           alignment: Alignment.center,
           child: Text(
             truncateToDecimals(value, precision),
@@ -105,6 +122,17 @@ class PriceTagLayer<T> extends ChartLayer<T> {
           ),
         ),
       ),
+    );
+    if (!_flashes) {
+      return tag(tagColor);
+    }
+    return _FlashingTag(
+      value: value,
+      restColor: tagColor,
+      upColor: flashUpColor ?? tagColor,
+      downColor: flashDownColor ?? tagColor,
+      duration: flashDuration,
+      builder: tag,
     );
   }
 
@@ -147,4 +175,62 @@ class _TagLayoutDelegate extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_TagLayoutDelegate old) => old.centerY != centerY;
+}
+
+/// Builds the tag in [restColor], or in a flash colour fading back to it
+/// after [value] moved: [upColor] for a rise, [downColor] for a fall.
+class _FlashingTag extends StatefulWidget {
+  const _FlashingTag({
+    required this.value,
+    required this.restColor,
+    required this.upColor,
+    required this.downColor,
+    required this.duration,
+    required this.builder,
+  });
+
+  final double value;
+  final Color restColor;
+  final Color upColor;
+  final Color downColor;
+  final Duration duration;
+  final Widget Function(Color color) builder;
+
+  @override
+  State<_FlashingTag> createState() => _FlashingTagState();
+}
+
+class _FlashingTagState extends State<_FlashingTag>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+  Color _flash = const Color(0x00000000);
+
+  @override
+  void didUpdateWidget(_FlashingTag old) {
+    super.didUpdateWidget(old);
+    if (widget.value != old.value && widget.duration > Duration.zero) {
+      _flash = widget.value > old.value ? widget.upColor : widget.downColor;
+      _controller
+        ..duration = widget.duration
+        ..forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    builder: (context, _) => widget.builder(
+      Color.lerp(_flash, widget.restColor, _controller.value) ??
+          widget.restColor,
+    ),
+  );
 }
