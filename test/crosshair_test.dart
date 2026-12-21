@@ -1,7 +1,7 @@
 // Test plan section 9: crosshair and readouts (TC-CROSS-*). TC-CROSS-06 is in
 // test/known_gaps_test.dart. See docs/poc_notes.md.
 import "package:flutter/gestures.dart";
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 

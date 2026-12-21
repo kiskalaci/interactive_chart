@@ -1,6 +1,6 @@
 // PriceTagLayer: a line at the latest value across the chart and a tag on the
 // value axis. See docs/poc_notes.md.
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";

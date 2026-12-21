@@ -10,7 +10,7 @@
 // on one exact geometry use `testWidgetsOnce`, which runs a single time at the
 // default size.
 import "package:flutter/foundation.dart";
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" as ft;
 import "package:flutter_test/flutter_test.dart" show Timeout, WidgetTester;
 

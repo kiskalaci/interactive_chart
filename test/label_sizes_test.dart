@@ -1,7 +1,7 @@
 // Axis and price-tag labels are measured through a shared size cache, and
 // the time axis only formats and measures the marks that can show.
 import "package:flutter/gestures.dart";
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/painting/label_sizes.dart";

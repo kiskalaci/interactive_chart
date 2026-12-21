@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 
 /// Chart colors for the widgetbook demos, adapted to the active theme.
 class ColorPalette {

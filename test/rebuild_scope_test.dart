@@ -2,7 +2,7 @@
 // rebuild or repaint the layers that do not draw it, while pans, zooms and
 // data changes still rebuild everything. See docs/poc_notes.md.
 import "package:flutter/gestures.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/chart_context.dart";

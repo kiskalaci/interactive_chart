@@ -1,7 +1,7 @@
 // Unit tests for the shared hit region of painted layers (ItemHitRegion and
 // topmostRectAt). Layer-level behaviour is in test/layers_test.dart.
 import "package:flutter/gestures.dart";
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 

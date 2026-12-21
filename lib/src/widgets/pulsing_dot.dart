@@ -1,4 +1,4 @@
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 
 /// A solid dot with a ring that continuously expands and fades — the usual
 /// "live" marker for the latest point of a streaming series.

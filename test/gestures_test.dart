@@ -2,7 +2,7 @@
 // TC-GEST-02 (horizontal drag keeps autoscale on) is in test/prepend_test.dart.
 // See docs/poc_notes.md.
 import "package:flutter/gestures.dart";
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 
