@@ -11,12 +11,19 @@ Future<void> main() => integrationDriver(
     if (data == null) {
       return;
     }
-    final out = Directory("build/perf")..createSync(recursive: true);
+    // PERF_OUT picks the output folder, so runs on different platforms do not
+    // overwrite each other.
+    final out = Directory(Platform.environment["PERF_OUT"] ?? "build/perf")
+      ..createSync(recursive: true);
     final summaries = <String, Object?>{};
     for (final entry in data.entries) {
-      final timeline = driver.Timeline.fromJson(
-        entry.value as Map<String, dynamic>,
-      );
+      final value = entry.value as Map<String, dynamic>;
+      if (value.containsKey("summary")) {
+        // Already summarised in the app (the browser has no timeline).
+        summaries[entry.key] = value["summary"];
+        continue;
+      }
+      final timeline = driver.Timeline.fromJson(value);
       final summary = driver.TimelineSummary.summarize(timeline);
       await summary.writeTimelineToFile(
         entry.key,

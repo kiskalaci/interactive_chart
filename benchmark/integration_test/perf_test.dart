@@ -1,7 +1,9 @@
 import "dart:math" as math;
 
 import "package:flutter/gestures.dart";
+import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
+import "package:flutter/scheduler.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:integration_test/integration_test.dart";
 import "package:interactive_chart/interactive_chart.dart";
@@ -57,6 +59,48 @@ void main() {
     ),
   );
 
+  /// Frame statistics from `FrameTiming`, for platforms where `traceAction`
+  /// (which needs the VM service) is not available: the browser. Uses the
+  /// same keys as the timeline summary the driver writes elsewhere.
+  Future<Map<String, Object?>> frameTimingSummary(
+    WidgetTester tester,
+    Future<void> Function() action,
+  ) async {
+    final timings = <FrameTiming>[];
+    void onTimings(List<FrameTiming> t) => timings.addAll(t);
+    SchedulerBinding.instance.addTimingsCallback(onTimings);
+    await action();
+    // Timings are reported in batches, shortly after the frames.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    SchedulerBinding.instance.removeTimingsCallback(onTimings);
+
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    double percentile(List<double> sorted, double p) => sorted.isEmpty
+        ? 0
+        : sorted[math.min(sorted.length - 1, (sorted.length * p).floor())];
+    final build = [for (final t in timings) ms(t.buildDuration)]..sort();
+    final raster = [for (final t in timings) ms(t.rasterDuration)]..sort();
+    double avg(List<double> v) =>
+        v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
+    return {
+      "frame_count": timings.length,
+      "average_frame_build_time_millis": avg(build),
+      "90th_percentile_frame_build_time_millis": percentile(build, 0.9),
+      "99th_percentile_frame_build_time_millis": percentile(build, 0.99),
+      "worst_frame_build_time_millis": build.isEmpty ? 0 : build.last,
+      "average_frame_rasterizer_time_millis": avg(raster),
+      "90th_percentile_frame_rasterizer_time_millis": percentile(raster, 0.9),
+      "99th_percentile_frame_rasterizer_time_millis": percentile(raster, 0.99),
+      "worst_frame_rasterizer_time_millis": raster.isEmpty ? 0 : raster.last,
+      "missed_frame_build_budget_count": build.where((v) => v > 16.67).length,
+      "missed_frame_rasterizer_budget_count": raster
+          .where((v) => v > 16.67)
+          .length,
+    };
+  }
+
   Future<void> trace(
     WidgetTester tester,
     String key,
@@ -66,7 +110,14 @@ void main() {
     // pollute the measured frames.
     await action();
     await tester.pumpAndSettle();
-    await binding.traceAction(action, reportKey: key);
+    if (kIsWeb) {
+      binding.reportData ??= <String, dynamic>{};
+      binding.reportData![key] = {
+        "summary": await frameTimingSummary(tester, action),
+      };
+    } else {
+      await binding.traceAction(action, reportKey: key);
+    }
   }
 
   Future<void> panBackAndForth(WidgetTester tester) async {
