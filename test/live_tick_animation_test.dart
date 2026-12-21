@@ -1,7 +1,7 @@
 // ChartAnimations.latest: a live tick that updates the newest datum in place
 // moves the last candle and line point to the new value instead of jumping,
 // and PriceTagLayer can flash on a move.
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/painting/latest_tween.dart";
