@@ -92,3 +92,15 @@ Future<Color> colorAt(WidgetTester tester, Offset at) async {
     data.getUint8(i + 2),
   );
 }
+
+/// The painters of every painted candle layer.
+List<CandlePainter> candlePainters(WidgetTester tester) => [
+  for (final (p, _) in _painters(tester))
+    if (p is CandlePainter) p,
+];
+
+/// The painters of every painted histogram layer.
+List<BarPainter> barPainters(WidgetTester tester) => [
+  for (final (p, _) in _painters(tester))
+    if (p is BarPainter) p,
+];

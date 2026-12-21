@@ -23,7 +23,7 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 class HistogramLayer<T> extends ChartLayer<T> {
   const HistogramLayer({
     required this.valueOf,
-    this.color = const Color(0x803B82F6),
+    this.color,
     this.heightFraction = 0.22,
     this.contributesToExtent = false,
     this.onTap,
@@ -31,7 +31,9 @@ class HistogramLayer<T> extends ChartLayer<T> {
   });
 
   final double Function(T datum) valueOf;
-  final Color color;
+
+  /// The bar colour. Null takes the chart theme's `volume` colour.
+  final Color? color;
   final double heightFraction;
   final bool contributesToExtent;
   final void Function(int index)? onTap;
@@ -81,6 +83,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final columns = ctx.slotExtent < 1;
 
     final interactive = onTap != null || onHover != null;
+    final color = this.color ?? ctx.theme.volume;
 
     return Stack(
       children: [
@@ -95,6 +98,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
               ctx.slotExtent,
               localMax,
               size.height,
+              color,
             ),
             compute: (start, end) => _bars(
               ctx,

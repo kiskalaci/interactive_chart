@@ -19,6 +19,8 @@ import 'package:interactive_chart_widgetbook/widgets/interactive_chart_widgetboo
     as _interactive_chart_widgetbook_widgets_interactive_chart_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/live_ticks_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_live_ticks_widgetbook;
+import 'package:interactive_chart_widgetbook/widgets/themes_widgetbook.dart'
+    as _interactive_chart_widgetbook_widgets_themes_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/time_marks_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_time_marks_widgetbook;
 import 'package:widgetbook/widgetbook.dart' as _widgetbook;
@@ -47,6 +49,11 @@ final directories = <_widgetbook.WidgetbookNode>[
         name: 'Live ticks',
         builder: _interactive_chart_widgetbook_widgets_live_ticks_widgetbook
             .liveTicksUseCase,
+      ),
+      _widgetbook.WidgetbookUseCase(
+        name: 'Themes',
+        builder: _interactive_chart_widgetbook_widgets_themes_widgetbook
+            .themesUseCase,
       ),
       _widgetbook.WidgetbookUseCase(
         name: 'Time mark weights',

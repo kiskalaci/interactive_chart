@@ -12,9 +12,9 @@ class CrosshairLayer<T> extends ChartLayer<T> {
     this.valueOf,
     this.timeOf,
     this.timeFormatter,
-    this.lineColor = const Color(0x80000000),
-    this.labelStyle = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
-    this.labelBackground = const Color(0xFF111111),
+    this.lineColor,
+    this.labelStyle,
+    this.labelBackground,
   });
 
   final double Function(T datum)? valueOf;
@@ -22,9 +22,17 @@ class CrosshairLayer<T> extends ChartLayer<T> {
 
   /// Formats the time badge. Null uses the default.
   final String Function(DateTime time)? timeFormatter;
-  final Color lineColor;
-  final TextStyle labelStyle;
-  final Color labelBackground;
+
+  /// The crosshair's line colour. Null takes the chart theme's
+  /// `crosshairLine`.
+  final Color? lineColor;
+
+  /// Style of the badges' text. Null is 11 px in the chart theme's
+  /// `crosshairLabelText`.
+  final TextStyle? labelStyle;
+
+  /// Background of the badges. Null takes the chart theme's `crosshairLabel`.
+  final Color? labelBackground;
 
   @override
   bool get dependsOnHighlight => true;
@@ -36,6 +44,13 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       return const SizedBox.shrink();
     }
 
+    final lineColor = this.lineColor ?? ctx.theme.crosshairLine;
+    final badge = (
+      background: labelBackground ?? ctx.theme.crosshairLabel,
+      style:
+          labelStyle ??
+          TextStyle(fontSize: 11, color: ctx.theme.crosshairLabelText),
+    );
     final x = ctx.xOf(index);
     final projectedTime = ctx.highlightedProjectedTime;
     final isRealDatum =
@@ -67,6 +82,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
         // Right-aligned to the viewport edge, centred on the line.
         ..add(
           _badge(
+            badge,
             anchor: Offset(size.width, y),
             translation: const Offset(-1, -0.5),
             text: v.toStringAsFixed(valueDecimals(ctx.valueTicks)),
@@ -82,6 +98,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       // Centred on the line, resting on the bottom edge.
       children.add(
         _badge(
+          badge,
           anchor: Offset(x, size.height),
           translation: const Offset(-0.5, -1),
           text: timeLabel,
@@ -95,7 +112,8 @@ class CrosshairLayer<T> extends ChartLayer<T> {
   /// A badge whose box sits at [anchor] shifted by [translation] times its
   /// own size, then pulled back inside the viewport so it is never clipped
   /// at an edge.
-  Widget _badge({
+  Widget _badge(
+    ({Color background, TextStyle style}) look, {
     required Offset anchor,
     required Offset translation,
     required String text,
@@ -104,8 +122,8 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       delegate: _BadgeLayoutDelegate(anchor: anchor, translation: translation),
       child: Container(
         padding: const EdgeInsets.all(4),
-        color: labelBackground,
-        child: Text(text, style: labelStyle),
+        color: look.background,
+        child: Text(text, style: look.style),
       ),
     ),
   );

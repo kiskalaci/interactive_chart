@@ -14,6 +14,7 @@ import "package:interactive_chart/src/value_axis/value_axis_config.dart";
 import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/chart_theme.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
@@ -29,6 +30,7 @@ export "package:interactive_chart/src/value_axis/value_axis_config.dart";
 export "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 export "package:interactive_chart/src/chart_anchor.dart";
 export "package:interactive_chart/src/chart_animations.dart";
+export "package:interactive_chart/src/chart_theme.dart";
 export "package:interactive_chart/src/typedefs/index_range.dart";
 export "package:interactive_chart/src/typedefs/value_range.dart";
 export "package:interactive_chart/src/controller.dart";
@@ -57,6 +59,7 @@ class InteractiveChart<T> extends StatefulWidget {
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
     this.animations = ChartAnimations.none,
+    this.theme = ChartTheme.classic,
     this.onVisibleRangeChanged,
     this.onIndexHighlighted,
     super.key,
@@ -109,6 +112,10 @@ class InteractiveChart<T> extends StatefulWidget {
 
   /// Which animations to play (see [ChartAnimations]). None by default.
   final ChartAnimations animations;
+
+  /// The colours of the chart (see [ChartTheme]). Layers and axes use them
+  /// wherever they were not given a colour of their own.
+  final ChartTheme theme;
   final void Function(int start, int end)? onVisibleRangeChanged;
   final void Function(int? index)? onIndexHighlighted;
 
@@ -208,6 +215,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       ..addListener(_onContextChanged);
     ctx
       ..animations = widget.animations
+      ..theme = widget.theme
       ..scrollAnimator = _animateScrollTo
       ..viewChanges.addListener(_onViewChanged);
     _attachController();
@@ -235,7 +243,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   @override
   void didUpdateWidget(covariant InteractiveChart<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    ctx.animations = widget.animations;
+    ctx
+      ..animations = widget.animations
+      ..theme = widget.theme;
     _autoscaleDirty = true;
     ctx.bumpDataRevision();
     if (widget.data.length != oldWidget.data.length) {
@@ -1050,16 +1060,20 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
         ],
       );
 
+      final content = Column(
+        children: [
+          if (!timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
+          Expanded(child: mainRow),
+          if (timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
+        ],
+      );
+      final background = widget.theme.background;
       return SizedBox(
         width: constraints.maxWidth,
         height: constraints.maxHeight,
-        child: Column(
-          children: [
-            if (!timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-            Expanded(child: mainRow),
-            if (timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-          ],
-        ),
+        child: background == null
+            ? content
+            : ColoredBox(color: background, child: content),
       );
     },
   );

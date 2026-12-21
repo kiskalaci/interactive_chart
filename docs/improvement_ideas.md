@@ -90,11 +90,10 @@ items 1–4 help. The result could be published next to the coverage report.
 
 ## Visual styles
 
-- **Theming first.** About 40 colours are hardcoded as layer defaults. A
-  `ChartTheme` (a `ThemeExtension` or `InheritedWidget`) with light and dark
-  presets would let every layer pick up colours automatically. Possible
-  presets: Classic, Midnight, Monochrome and Neon (glow from a blurred stroke
-  underneath).
+- **Theming first.** ✅ `ChartTheme` colours every layer and axis from one
+  place, with presets `classic`, `dark`, `midnight`, `monochrome` and `neon`.
+  The neon glow (a blurred stroke underneath) belongs with the line styles
+  below.
 - **Candle styles.** Hollow candles, OHLC bars, Heikin-Ashi (a data transform
   plus the same layer), rounded bodies, volume-weighted body width.
 - **Line styles.**

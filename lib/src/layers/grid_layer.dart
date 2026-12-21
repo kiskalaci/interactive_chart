@@ -7,12 +7,14 @@ import "package:interactive_chart/src/layer.dart";
 /// (R-TIME-26). Purely decorative, so it never intercepts gestures meant for
 /// the layers above it.
 class GridLayer<T> extends ChartLayer<T> {
-  const GridLayer({this.color = const Color(0x1F000000)});
+  const GridLayer({this.color});
 
-  final Color color;
+  /// The line colour. Null takes the chart theme's grid colour.
+  final Color? color;
 
   @override
   Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+    final color = this.color ?? ctx.theme.grid;
     final lines = <Widget>[
       for (final v in ctx.valueTicks)
         Positioned(

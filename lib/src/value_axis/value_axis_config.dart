@@ -7,8 +7,16 @@ class ValueAxisConfig extends Equatable {
   const ValueAxisConfig({
     this.placement = ValueAxisPlacement.right,
     this.formatter,
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFF757575)),
+    this.textStyle = defaultTextStyle,
   });
+
+  /// The label style when none is given. A chart with a `ChartTheme` colours
+  /// it with the theme's axis text colour, as it does any style without a
+  /// colour of its own.
+  static const defaultTextStyle = TextStyle(
+    fontSize: 11,
+    color: Color(0xFF757575),
+  );
 
   /// Which side of the chart the value axis sits on.
   final ValueAxisPlacement placement;

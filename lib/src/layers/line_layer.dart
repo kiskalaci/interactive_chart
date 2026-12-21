@@ -37,7 +37,7 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 class LineLayer<T> extends ChartLayer<T> {
   const LineLayer({
     required this.valueOf,
-    this.color = const Color(0xFF3B82F6),
+    this.color,
     this.strokeWidth = 1.5,
     this.fill = false,
     this.fillTopOpacity = 0.4,
@@ -61,7 +61,9 @@ class LineLayer<T> extends ChartLayer<T> {
   static const pointHitSize = 12.0;
 
   final double Function(T datum) valueOf;
-  final Color color;
+
+  /// The line colour. Null takes the chart theme's `line` colour.
+  final Color? color;
   final double strokeWidth;
   final bool fill;
 
@@ -132,6 +134,7 @@ class LineLayer<T> extends ChartLayer<T> {
     double? live,
   ) {
     final interactive = onPointTap != null || onPointHover != null;
+    final color = this.color ?? ctx.theme.line;
     // The fill's gradient starts at the highest point in view, so a pan
     // that moves it repaints the fill.
     final fillTop = fill ? _highestVisibleY(size, ctx, data) : null;
@@ -148,6 +151,7 @@ class LineLayer<T> extends ChartLayer<T> {
         size.height,
         fillTop,
         live,
+        color,
       ),
       compute: (start, end) => ctx.slotExtent < 1
           ? _columnLine(ctx, data, start, end, live, withTargets: interactive)

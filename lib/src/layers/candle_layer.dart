@@ -36,8 +36,8 @@ class CandleLayer<T> extends ChartLayer<T> {
     required this.highOf,
     required this.lowOf,
     required this.closeOf,
-    this.upColor = const Color(0xFF22C55E),
-    this.downColor = const Color(0xFFEF4444),
+    this.upColor,
+    this.downColor,
     this.bodyWidthRatio = 0.7,
     this.minBodyWidth = 1,
     this.onTap,
@@ -48,8 +48,14 @@ class CandleLayer<T> extends ChartLayer<T> {
   final double Function(T datum) highOf;
   final double Function(T datum) lowOf;
   final double Function(T datum) closeOf;
-  final Color upColor;
-  final Color downColor;
+
+  /// Colour of a candle that closed at or above its open. Null takes the chart
+  /// theme's `up` colour.
+  final Color? upColor;
+
+  /// Colour of a candle that closed below its open. Null takes the chart
+  /// theme's `down` colour.
+  final Color? downColor;
   final double bodyWidthRatio;
   final double minBodyWidth;
 
@@ -116,6 +122,8 @@ class CandleLayer<T> extends ChartLayer<T> {
   ) {
     final interactive = onTap != null || onHover != null;
     final slotExtent = ctx.slotExtent;
+    final up = upColor ?? ctx.theme.up;
+    final down = downColor ?? ctx.theme.down;
     // A hit column is a slot wide, or a pixel when one candle stands for the
     // slots of a whole pixel column.
     final columnWidth = math.max<double>(1, slotExtent);
@@ -129,6 +137,8 @@ class CandleLayer<T> extends ChartLayer<T> {
         ctx.valueMax,
         size.height,
         live,
+        up,
+        down,
       ),
       compute: (start, end) {
         final shapes = slotExtent < 1
@@ -155,8 +165,8 @@ class CandleLayer<T> extends ChartLayer<T> {
           key: null,
           painter: CandlePainter(
             candles: content.shapes,
-            upColor: upColor,
-            downColor: downColor,
+            upColor: up,
+            downColor: down,
           ),
         ),
       ],

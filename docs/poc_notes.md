@@ -192,6 +192,19 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
     `PriceTagLayer.flashUpColor` / `flashDownColor` flash the tag on a rise
     or fall of the latest value and fade back to `tagColor` over
     `flashDuration`. Off while both are null.
+- **`ChartTheme`** (`InteractiveChart.theme`) is one set of colours for the
+  whole chart: background, grid, up and down candles, line, volume, axis
+  text, crosshair line and badges, price line and tag. Layers read it
+  (`ctx.theme`) for any colour they were not given, so the colour
+  parameters of `CandleLayer`, `LineLayer`, `HistogramLayer`, `GridLayer`,
+  `CrosshairLayer` and `PriceTagLayer` are now nullable; a colour passed to
+  a layer still wins. `ChartTheme.classic` equals the former defaults, so a
+  chart without a theme looks as before. Presets: `classic`, `dark`,
+  `midnight`, `monochrome`, `neon`, plus `forBrightness` and `copyWith`. A
+  non-null `background` is painted behind the whole chart. Axis label styles
+  keep their non-null defaults: the default style, and any style without a
+  colour, take the theme's axis text colour. Painted layers include their
+  resolved colours in their cache key, so a theme change restyles them.
 - **Visible range is exact.** `[visibleStart, visibleEnd)` holds precisely the
   slots that overlap the viewport; a slot starting on the right edge is not
   counted.

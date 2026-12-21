@@ -22,6 +22,10 @@ class ValueAxisView extends StatelessWidget {
       final height = constraints.maxHeight;
       final labels = <Widget>[];
       final decimals = valueDecimals(ctx.valueTicks);
+      final style = ctx.theme.axisStyle(
+        config.textStyle,
+        ValueAxisConfig.defaultTextStyle,
+      );
       for (final v in ctx.valueTicks) {
         final y = ctx.yOf(v);
         if (y < -8 || y > height + 8) {
@@ -30,7 +34,7 @@ class ValueAxisView extends StatelessWidget {
         final text = config.format(v, decimals: decimals);
         final label = _labelSize(
           text,
-          config.textStyle,
+          style,
           MediaQuery.textScalerOf(context),
           width,
         );
@@ -41,7 +45,7 @@ class ValueAxisView extends StatelessWidget {
           Positioned(
             left: dx,
             top: y - label.height / 2,
-            child: Text(text, style: config.textStyle),
+            child: Text(text, style: style),
           ),
         );
       }
@@ -59,9 +63,13 @@ double measureValueAxisWidth(
 }) {
   var maxWidth = 0.0;
   final decimals = valueDecimals(ctx.valueTicks);
+  final style = ctx.theme.axisStyle(
+    config.textStyle,
+    ValueAxisConfig.defaultTextStyle,
+  );
   for (final v in ctx.valueTicks) {
     final width = LabelSizes.instance
-        .of(config.format(v, decimals: decimals), config.textStyle, textScaler)
+        .of(config.format(v, decimals: decimals), style, textScaler)
         .width;
     if (width > maxWidth) {
       maxWidth = width;

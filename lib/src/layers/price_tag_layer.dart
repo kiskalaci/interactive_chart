@@ -23,9 +23,9 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   const PriceTagLayer({
     required this.valueOf,
     this.precision = 2,
-    this.lineColor = const Color(0xFF111111),
-    this.tagColor = const Color(0xFF111111),
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
+    this.lineColor,
+    this.tagColor,
+    this.textStyle,
     this.flashUpColor,
     this.flashDownColor,
     this.flashDuration = const Duration(milliseconds: 600),
@@ -38,14 +38,15 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   /// cropped, never rounded, and missing ones are padded with zeros.
   final int precision;
 
-  /// Colour of the horizontal line.
-  final Color lineColor;
+  /// Colour of the horizontal line. Null takes the chart theme's `priceTag`.
+  final Color? lineColor;
 
-  /// Background of the tag.
-  final Color tagColor;
+  /// Background of the tag. Null takes the chart theme's `priceTag`.
+  final Color? tagColor;
 
-  /// Style of the tag text.
-  final TextStyle textStyle;
+  /// Style of the tag text. Null is 11 px in the chart theme's
+  /// `priceTagText`.
+  final TextStyle? textStyle;
 
   /// Colour the tag flashes when the latest value moves up, fading back to
   /// [tagColor] over [flashDuration]. With both this and [flashDownColor]
@@ -60,6 +61,9 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   final Duration flashDuration;
 
   bool get _flashes => flashUpColor != null || flashDownColor != null;
+
+  TextStyle _textStyle(InteractiveChartContext ctx) =>
+      textStyle ?? TextStyle(fontSize: 11, color: ctx.theme.priceTagText);
 
   static const _tagPadding = EdgeInsets.symmetric(horizontal: 4, vertical: 3);
 
@@ -91,7 +95,7 @@ class PriceTagLayer<T> extends ChartLayer<T> {
             top: y,
             width: size.width,
             height: 1,
-            child: ColoredBox(color: lineColor),
+            child: ColoredBox(color: lineColor ?? ctx.theme.priceTag),
           ),
         ],
       ),
@@ -117,20 +121,21 @@ class PriceTagLayer<T> extends ChartLayer<T> {
           alignment: Alignment.center,
           child: Text(
             truncateToDecimals(value, precision),
-            style: textStyle,
+            style: _textStyle(ctx),
             maxLines: 1,
           ),
         ),
       ),
     );
+    final rest = tagColor ?? ctx.theme.priceTag;
     if (!_flashes) {
-      return tag(tagColor);
+      return tag(rest);
     }
     return _FlashingTag(
       value: value,
-      restColor: tagColor,
-      upColor: flashUpColor ?? tagColor,
-      downColor: flashDownColor ?? tagColor,
+      restColor: rest,
+      upColor: flashUpColor ?? rest,
+      downColor: flashDownColor ?? rest,
       duration: flashDuration,
       builder: tag,
     );
@@ -147,7 +152,7 @@ class PriceTagLayer<T> extends ChartLayer<T> {
       return 0;
     }
     final width = LabelSizes.instance
-        .of(truncateToDecimals(value, precision), textStyle, textScaler)
+        .of(truncateToDecimals(value, precision), _textStyle(ctx), textScaler)
         .width;
     return width + _tagPadding.horizontal;
   }

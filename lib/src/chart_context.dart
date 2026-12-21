@@ -3,6 +3,7 @@ import "dart:math" as math;
 import "package:flutter/animation.dart";
 import "package:flutter/foundation.dart";
 import "package:interactive_chart/src/chart_animations.dart";
+import "package:interactive_chart/src/chart_theme.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
@@ -39,6 +40,9 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Notifies when [highlightedIndex] or [highlightedProjectedTime] changes,
   /// and for nothing else.
   Listenable get highlightChanges => _highlight;
+
+  /// The chart's colours. Layers read it for any colour they were not given.
+  ChartTheme theme = ChartTheme.classic;
 
   /// Which animations the chart plays. Layers read it to tween their own
   /// content (see [ChartAnimations.latest]).

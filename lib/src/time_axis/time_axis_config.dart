@@ -9,13 +9,24 @@ class TimeAxisConfig extends Equatable {
   const TimeAxisConfig({
     this.placement = TimeAxisPlacement.bottom,
     this.formatter,
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFF757575)),
-    this.emphasizedTextStyle = const TextStyle(
-      fontSize: 11,
-      color: Color(0xFF757575),
-      fontWeight: FontWeight.w600,
-    ),
+    this.textStyle = defaultTextStyle,
+    this.emphasizedTextStyle = defaultEmphasizedTextStyle,
   });
+
+  /// The style of ordinary marks when none is given. A chart with a
+  /// `ChartTheme` colours it with the theme's axis text colour, as it does
+  /// any style without a colour of its own.
+  static const defaultTextStyle = TextStyle(
+    fontSize: 11,
+    color: Color(0xFF757575),
+  );
+
+  /// The style of month and year marks when none is given.
+  static const defaultEmphasizedTextStyle = TextStyle(
+    fontSize: 11,
+    color: Color(0xFF757575),
+    fontWeight: FontWeight.w600,
+  );
 
   /// Which edge of the chart the time axis sits on.
   final TimeAxisPlacement placement;

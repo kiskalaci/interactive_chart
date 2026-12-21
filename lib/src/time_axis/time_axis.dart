@@ -21,6 +21,14 @@ class TimeAxisView extends StatelessWidget {
       final width = constraints.maxWidth;
       final textScaler = MediaQuery.textScalerOf(context);
       final marks = ctx.timeTicks;
+      final ordinary = ctx.theme.axisStyle(
+        config.textStyle,
+        TimeAxisConfig.defaultTextStyle,
+      );
+      final emphasized = ctx.theme.axisStyle(
+        config.emphasizedTextStyle,
+        TimeAxisConfig.defaultEmphasizedTextStyle,
+      );
       final visible =
           <({TickMark mark, String text, TextStyle style, double left})>[];
       // A label is centred on its mark and dropped unless it fits entirely,
@@ -34,8 +42,8 @@ class TimeAxisView extends StatelessWidget {
           break;
         }
         final style = mark.weight >= TickMarkWeight.month
-            ? config.emphasizedTextStyle
-            : config.textStyle;
+            ? emphasized
+            : ordinary;
         final text = config.format(mark.time, mark.weight);
         final labelWidth = LabelSizes.instance
             .of(text, style, textScaler)
