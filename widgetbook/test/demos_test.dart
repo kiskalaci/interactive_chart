@@ -1,6 +1,6 @@
 // Smoke test: every widgetbook use case opens, lays out and settles without
 // an exception, at a phone and a desktop size.
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";

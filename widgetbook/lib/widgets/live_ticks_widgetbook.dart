@@ -1,7 +1,7 @@
 import "dart:async";
 import "dart:math" as math;
 
-import "package:flutter/material.dart";
+import "package:flutter/widgets.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
