@@ -42,7 +42,7 @@ void main() {
     expect(calls, afterMount);
   });
 
-  test("marks from precomputed weights equal marks computed in place", () {
+  test("marks from precomputed candidates equal marks computed in place", () {
     final times = [for (var i = 0; i < 3000; i++) minuteTime(i * 7)];
     for (final extent in [0.5, 3.0, 8.0, 40.0]) {
       final a = buildTickMarks(
@@ -54,7 +54,7 @@ void main() {
         times: times,
         realCount: 2900,
         slotExtent: extent,
-        weights: tickWeights(times),
+        candidates: TickCandidates.of(times),
       );
       expect(
         [for (final m in b) (m.index, m.weight, m.projected)],

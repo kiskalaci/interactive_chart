@@ -92,24 +92,51 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
   return "$hh:$mm:$ss";
 }
 
-/// The weight of every slot of [times]: the boundary it crosses from its
-/// predecessor, and the maximum for the first (R-TIME-2). It depends only on
-/// the times, not on the zoom, so a caller that selects marks again for a new
-/// zoom can compute it once and pass it to [buildTickMarks].
-List<TickMarkWeight> tickWeights(List<DateTime> times) {
-  final weights = List<TickMarkWeight>.filled(
-    times.length,
-    TickMarkWeight.second,
-  );
-  if (times.isEmpty) {
-    return weights;
+/// What tick selection needs from a series of times, and that does not
+/// change with the zoom: every slot's weight, and the slots grouped by weight,
+/// heaviest first and in index order within a weight. A caller that selects
+/// marks again for a new zoom computes it once and passes it to
+/// [buildTickMarks], which then only runs the greedy pass.
+class TickCandidates {
+  TickCandidates._(this.weights, this.tiers);
+
+  /// The weight of every slot of [times]: the boundary it crosses from its
+  /// predecessor, and the maximum for the first (R-TIME-2).
+  factory TickCandidates.of(List<DateTime> times) {
+    final n = times.length;
+    final weights = List<TickMarkWeight>.filled(n, TickMarkWeight.second);
+    if (n == 0) {
+      return TickCandidates._(weights, const []);
+    }
+    weights[0] = TickMarkWeight
+        .year; // R-TIME-2: first datum opens with maximum context.
+    for (var i = 1; i < n; i++) {
+      weights[i] = timeWeight(times[i - 1], times[i]);
+    }
+
+    // Grouping by weight gives the heaviest-first, index-order candidate
+    // sequence in one pass, with no sort. Counted first so each group is one
+    // exactly sized list.
+    final counts = <TickMarkWeight, int>{};
+    for (final w in weights) {
+      counts[w] = (counts[w] ?? 0) + 1;
+    }
+    final order = counts.keys.toList()..sort((a, b) => b.compareTo(a));
+    final groups = {for (final w in order) w: Int32List(counts[w]!)};
+    final filled = {for (final w in order) w: 0};
+    for (var i = 0; i < n; i++) {
+      final w = weights[i];
+      final at = filled[w]!;
+      groups[w]![at] = i;
+      filled[w] = at + 1;
+    }
+    return TickCandidates._(weights, [for (final w in order) groups[w]!]);
   }
-  weights[0] =
-      TickMarkWeight.year; // R-TIME-2: first datum opens with maximum context.
-  for (var i = 1; i < times.length; i++) {
-    weights[i] = timeWeight(times[i - 1], times[i]);
-  }
-  return weights;
+
+  final List<TickMarkWeight> weights;
+
+  /// Slot indices by weight, heaviest first.
+  final List<Int32List> tiers;
 }
 
 /// Greedy descending-weight tick selection (R-TIME-7). Runs over the whole
@@ -120,35 +147,28 @@ List<TickMarkWeight> tickWeights(List<DateTime> times) {
 /// constant here rather than measured against the surviving levels' actual
 /// label widths.
 ///
-/// [weights] are the result of [tickWeights] for the same [times]; leave them
-/// out to have them computed.
+/// [candidates] are `TickCandidates.of(times)`; leave them out to have them
+/// computed.
 List<TickMark> buildTickMarks({
   required List<DateTime> times,
   required int realCount,
   required double slotExtent,
   double minLabelSpacingPx = 56,
-  List<TickMarkWeight>? weights,
+  TickCandidates? candidates,
 }) {
   final n = times.length;
   if (n == 0) {
     return const [];
   }
-  weights ??= tickWeights(times);
+  candidates ??= TickCandidates.of(times);
+  final weights = candidates.weights;
 
   final minIndexGap = math.max(1, (minLabelSpacingPx / slotExtent).ceil());
 
   // Candidates go heaviest first, and equal weights in index order, so the
   // earlier slot wins a tie. That keeps which of two equal-weight neighbours
   // gets the label from flipping when data is appended or the zoom changes,
-  // and lets the first datum (R-TIME-2) win a tie. Grouping by weight gives
-  // that order in one pass, with no sort.
-  final byWeight = <TickMarkWeight, List<int>>{};
-  for (var i = 0; i < n; i++) {
-    (byWeight[weights[i]] ??= []).add(i);
-  }
-  final tiers = byWeight.entries.toList()
-    ..sort((a, b) => b.key.compareTo(a.key));
-
+  // and lets the first datum (R-TIME-2) win a tie.
   // A candidate is accepted unless an accepted mark is closer than
   // minIndexGap. Accepted marks are at least that far apart, so each bucket
   // of minIndexGap slots holds at most one, and any mark too close to slot i
@@ -167,8 +187,8 @@ List<TickMark> buildTickMarks({
   }
 
   final accepted = <int>[];
-  for (final tier in tiers) {
-    for (final i in tier.value) {
+  for (final tier in candidates.tiers) {
+    for (final i in tier) {
       if (clear(i)) {
         accepted.add(i);
         buckets[i ~/ minIndexGap] = i;

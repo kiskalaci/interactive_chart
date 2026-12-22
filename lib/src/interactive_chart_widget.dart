@@ -13,7 +13,6 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
-import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -143,11 +142,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   int _lastTickProjectedCount = -1;
 
   /// What the time ticks are selected from: the real and projected times and
-  /// their weights. They depend on the data, not on the zoom, so a zoom step
+  /// their weights (see [TickCandidates]). They depend on the data, not on the zoom, so a zoom step
   /// selects marks again from them instead of mapping the whole series
   /// through `timeOf` and weighing it each time.
   List<DateTime>? _tickTimes;
-  List<TickMarkWeight>? _tickWeights;
+  TickCandidates? _tickCandidates;
   int _tickRealCount = 0;
   List<T>? _tickSource;
   int _tickSourceProjected = -1;
@@ -424,7 +423,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         _tickSourceProjected != projectedCount) {
       final realTimes = [for (final d in data) widget.timeOf(d)];
       _tickTimes = [...realTimes, ...projectTimes(realTimes, projectedCount)];
-      _tickWeights = tickWeights(_tickTimes!);
+      _tickCandidates = TickCandidates.of(_tickTimes!);
       _tickRealCount = realTimes.length;
       _tickSource = data;
       _tickSourceProjected = projectedCount;
@@ -433,7 +432,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       times: _tickTimes!,
       realCount: _tickRealCount,
       slotExtent: _ctx.slotExtent,
-      weights: _tickWeights,
+      candidates: _tickCandidates,
     );
   }
 
