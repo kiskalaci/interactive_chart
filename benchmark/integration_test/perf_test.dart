@@ -1,0 +1,246 @@
+import "dart:math" as math;
+
+import "package:flutter/gestures.dart";
+import "package:flutter/foundation.dart" show kIsWeb;
+import "package:material_ui/material_ui.dart";
+import "package:flutter/scheduler.dart";
+import "package:flutter_test/flutter_test.dart";
+import "package:integration_test/integration_test.dart";
+import "package:interactive_chart/interactive_chart.dart";
+import "package:interactive_chart_benchmark/bar.dart";
+
+/// Frame-time scenarios for the chart (TC-PERF-01..05).
+///
+/// Run in profile mode on a real device or desktop, never in debug:
+///
+///     flutter drive --profile \
+///       --driver=test_driver/perf_driver.dart \
+///       --target=integration_test/perf_test.dart -d macos
+///
+/// Results land in `build/perf/`.
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  List<Bar> series(int count) => generateBars(count);
+
+  /// 60-ish visible candles, a volume histogram, three lines, grid, crosshair:
+  /// the TC-PERF-01 setup.
+  Widget chart(
+    List<Bar> data, {
+    double slotExtent = 8,
+    double minSlotExtent = 1,
+    InteractiveChartController? controller,
+  }) => MaterialApp(
+    debugShowCheckedModeBanner: false,
+    home: Scaffold(
+      body: SizedBox.expand(
+        child: InteractiveChart<Bar>(
+          controller: controller,
+          data: data,
+          timeOf: (c) => c.time,
+          initialSlotExtent: slotExtent,
+          minSlotExtent: minSlotExtent,
+          layers: [
+            const GridLayer<Bar>(),
+            HistogramLayer<Bar>(heightFraction: 0.1, valueOf: (c) => c.volume),
+            CandleLayer<Bar>(
+              openOf: (c) => c.open,
+              highOf: (c) => c.high,
+              lowOf: (c) => c.low,
+              closeOf: (c) => c.close,
+            ),
+            LineLayer<Bar>(valueOf: (c) => c.open, color: Colors.purple),
+            LineLayer<Bar>(valueOf: (c) => c.high, color: Colors.orange),
+            LineLayer<Bar>(valueOf: (c) => c.low, color: Colors.teal),
+            const CrosshairLayer<Bar>(),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  /// Frame statistics from `FrameTiming`, for platforms where `traceAction`
+  /// (which needs the VM service) is not available: the browser. Uses the
+  /// same keys as the timeline summary the driver writes elsewhere.
+  Future<Map<String, Object?>> frameTimingSummary(
+    WidgetTester tester,
+    Future<void> Function() action,
+  ) async {
+    final timings = <FrameTiming>[];
+    void onTimings(List<FrameTiming> t) => timings.addAll(t);
+    SchedulerBinding.instance.addTimingsCallback(onTimings);
+    await action();
+    // Timings are reported in batches, shortly after the frames.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 1)),
+    );
+    SchedulerBinding.instance.removeTimingsCallback(onTimings);
+
+    double ms(Duration d) => d.inMicroseconds / 1000;
+    double percentile(List<double> sorted, double p) => sorted.isEmpty
+        ? 0
+        : sorted[math.min(sorted.length - 1, (sorted.length * p).floor())];
+    final build = [for (final t in timings) ms(t.buildDuration)]..sort();
+    final raster = [for (final t in timings) ms(t.rasterDuration)]..sort();
+    double avg(List<double> v) =>
+        v.isEmpty ? 0 : v.reduce((a, b) => a + b) / v.length;
+    return {
+      "frame_count": timings.length,
+      "average_frame_build_time_millis": avg(build),
+      "90th_percentile_frame_build_time_millis": percentile(build, 0.9),
+      "99th_percentile_frame_build_time_millis": percentile(build, 0.99),
+      "worst_frame_build_time_millis": build.isEmpty ? 0 : build.last,
+      "average_frame_rasterizer_time_millis": avg(raster),
+      "90th_percentile_frame_rasterizer_time_millis": percentile(raster, 0.9),
+      "99th_percentile_frame_rasterizer_time_millis": percentile(raster, 0.99),
+      "worst_frame_rasterizer_time_millis": raster.isEmpty ? 0 : raster.last,
+      "missed_frame_build_budget_count": build.where((v) => v > 16.67).length,
+      "missed_frame_rasterizer_budget_count": raster
+          .where((v) => v > 16.67)
+          .length,
+    };
+  }
+
+  Future<void> trace(
+    WidgetTester tester,
+    String key,
+    Future<void> Function() action,
+  ) async {
+    // One untimed run so shader compilation and first-use caches do not
+    // pollute the measured frames.
+    await action();
+    await tester.pumpAndSettle();
+    if (kIsWeb) {
+      binding.reportData ??= <String, dynamic>{};
+      binding.reportData![key] = {
+        "summary": await frameTimingSummary(tester, action),
+      };
+    } else {
+      await binding.traceAction(action, reportKey: key);
+    }
+  }
+
+  Future<void> panBackAndForth(WidgetTester tester) async {
+    final chartFinder = find.byType(InteractiveChart<Bar>);
+    for (var i = 0; i < 4; i++) {
+      final dx = i.isEven ? 500.0 : -500.0;
+      await tester.timedDrag(
+        chartFinder,
+        Offset(dx, 0),
+        const Duration(milliseconds: 600),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+  }
+
+  for (final count in [1000, 50000]) {
+    testWidgets("TC-PERF-01/02 pan, $count candles", (tester) async {
+      await tester.pumpWidget(chart(series(count)));
+      await tester.pumpAndSettle();
+      await trace(tester, "pan_$count", () => panBackAndForth(tester));
+    });
+  }
+
+  testWidgets("pinch zoom, 50000 candles", (tester) async {
+    await tester.pumpWidget(chart(series(50000)));
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(find.byType(InteractiveChart<Bar>));
+
+    Future<void> pinch(double from, double to) async {
+      final a = await tester.startGesture(center - Offset(from, 0));
+      final b = await tester.startGesture(center + Offset(from, 0));
+      const steps = 30;
+      for (var i = 1; i <= steps; i++) {
+        final d = from + (to - from) * i / steps;
+        await a.moveTo(center - Offset(d, 0));
+        await b.moveTo(center + Offset(d, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await a.up();
+      await b.up();
+      await tester.pumpAndSettle();
+    }
+
+    await trace(tester, "pinch_50000", () async {
+      await pinch(40, 200);
+      await pinch(200, 40);
+    });
+  });
+
+  testWidgets("TC-PERF-03 fully zoomed out, 50000 candles", (tester) async {
+    await tester.pumpWidget(
+      chart(series(50000), slotExtent: 0.05, minSlotExtent: 0.05),
+    );
+    await tester.pumpAndSettle();
+    await trace(tester, "zoomed_out_50000", () => panBackAndForth(tester));
+  });
+
+  testWidgets("TC-PERF-04 crosshair hover, 50000 candles", (tester) async {
+    await tester.pumpWidget(chart(series(50000)));
+    await tester.pumpAndSettle();
+    final box = tester.getRect(find.byType(InteractiveChart<Bar>));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: box.center);
+    await trace(tester, "hover_50000", () async {
+      for (var i = 0; i < 120; i++) {
+        await mouse.moveTo(
+          Offset(
+            box.left + 40 + (box.width - 80) * (i % 60) / 60,
+            box.center.dy,
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    });
+    await mouse.removePointer();
+  });
+
+  testWidgets("TC-PERF-05 live feed, 10000 candles", (tester) async {
+    final random = math.Random(3);
+    var data = series(10000);
+    late StateSetter setData;
+    await tester.pumpWidget(
+      StatefulBuilder(
+        builder: (context, setState) {
+          setData = setState;
+          return chart(data);
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // One tick per second for 20 s of simulated time; every 10th tick opens
+    // a new bar.
+    await trace(tester, "live_10000", () async {
+      for (var tick = 0; tick < 20; tick++) {
+        final last = data.last;
+        final close = last.close + (random.nextDouble() - 0.5);
+        final updated = Bar(
+          time: last.time,
+          open: last.open,
+          high: math.max(last.high, close),
+          low: math.min(last.low, close),
+          close: close,
+          volume: last.volume + 10,
+        );
+        setData(() {
+          data = [
+            ...data.sublist(0, data.length - 1),
+            updated,
+            if (tick % 10 == 9)
+              Bar(
+                time: last.time.add(const Duration(minutes: 1)),
+                open: close,
+                high: close,
+                low: close,
+                close: close,
+                volume: 0,
+              ),
+          ];
+        });
+        await tester.pump(const Duration(seconds: 1));
+      }
+    });
+  });
+}
