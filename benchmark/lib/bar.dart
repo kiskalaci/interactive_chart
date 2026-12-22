@@ -20,8 +20,14 @@ class Bar {
   final double volume;
 }
 
-/// A one-minute random-walk series, deterministic for a given [seed].
-List<Bar> generateBars(int count, {int seed = 1, int from = 0}) {
+/// A random-walk series with a bar every [step], deterministic for a given
+/// [seed].
+List<Bar> generateBars(
+  int count, {
+  int seed = 1,
+  int from = 0,
+  Duration step = const Duration(minutes: 1),
+}) {
   final random = math.Random(seed);
   final start = DateTime(2024);
   var price = 100.0;
@@ -32,7 +38,7 @@ List<Bar> generateBars(int count, {int seed = 1, int from = 0}) {
         final close = open + (random.nextDouble() - 0.5) * 2;
         price = close;
         return Bar(
-          time: start.add(Duration(minutes: i)),
+          time: start.add(step * i),
           open: open,
           high: math.max(open, close) + random.nextDouble(),
           low: math.min(open, close) - random.nextDouble(),

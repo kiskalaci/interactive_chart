@@ -30,6 +30,7 @@ void main() {
     double slotExtent = 8,
     double minSlotExtent = 1,
     InteractiveChartController? controller,
+    bool priceTag = false,
   }) => MaterialApp(
     debugShowCheckedModeBanner: false,
     home: Scaffold(
@@ -54,6 +55,7 @@ void main() {
             LineLayer<Bar>(valueOf: (c) => c.open, color: Colors.purple),
             LineLayer<Bar>(valueOf: (c) => c.high, color: Colors.orange),
             LineLayer<Bar>(valueOf: (c) => c.low, color: Colors.teal),
+            if (priceTag) PriceTagLayer<Bar>(valueOf: (c) => c.close),
             const CrosshairLayer<Bar>(),
           ],
         ),
@@ -199,50 +201,160 @@ void main() {
   });
 
   testWidgets("TC-PERF-05 live feed, 10000 candles", (tester) async {
-    final random = math.Random(3);
-    var data = series(10000);
-    late StateSetter setData;
-    await tester.pumpWidget(
-      StatefulBuilder(
-        builder: (context, setState) {
-          setData = setState;
-          return chart(data);
-        },
-      ),
-    );
+    final feed = LiveFeed(series(10000));
+    await tester.pumpWidget(feed.app(chart));
     await tester.pumpAndSettle();
 
-    // One tick per second for 20 s of simulated time; every 10th tick opens
-    // a new bar.
+    // A tick every 100 ms for 4 s; every 10th tick opens a new bar. Faster
+    // than the one tick per second of the test plan, to keep the run short
+    // while still rebuilding with new data on a steady cadence.
     await trace(tester, "live_10000", () async {
-      for (var tick = 0; tick < 20; tick++) {
-        final last = data.last;
-        final close = last.close + (random.nextDouble() - 0.5);
-        final updated = Bar(
-          time: last.time,
-          open: last.open,
-          high: math.max(last.high, close),
-          low: math.min(last.low, close),
-          close: close,
-          volume: last.volume + 10,
-        );
-        setData(() {
-          data = [
-            ...data.sublist(0, data.length - 1),
-            updated,
-            if (tick % 10 == 9)
-              Bar(
-                time: last.time.add(const Duration(minutes: 1)),
-                open: close,
-                high: close,
-                low: close,
-                close: close,
-                volume: 0,
-              ),
-          ];
-        });
-        await tester.pump(const Duration(seconds: 1));
+      for (var tick = 0; tick < 40; tick++) {
+        feed.tick(newBar: tick % 10 == 9);
+        await tester.pump(const Duration(milliseconds: 100));
       }
     });
   });
+
+  // A high-frequency crypto chart: one-second bars, 100k of them (a day and
+  // a bit), a live price updating many times a second, and a user who keeps
+  // panning, hovering, pinching and flinging while it runs.
+  for (final (key, slot, minSlot) in [
+    ("crypto_100000", 6.0, 1.0),
+    ("crypto_100000_wide", 0.5, 0.1),
+  ]) {
+    testWidgets("crypto: $key, live and interacted with", (tester) async {
+      final feed = LiveFeed(
+        generateBars(100000, step: const Duration(seconds: 1)),
+        step: const Duration(seconds: 1),
+      );
+      await tester.pumpWidget(
+        feed.app(
+          (data) => chart(
+            data,
+            slotExtent: slot,
+            minSlotExtent: minSlot,
+            priceTag: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final box = tester.getRect(find.byType(InteractiveChart<Bar>));
+
+      // One 16 ms frame, with the feed ticking every 3rd frame (about 20
+      // updates a second) and a new one-second bar every 20th tick.
+      var frame = 0;
+      var ticks = 0;
+      Future<void> frameWithFeed() async {
+        if (frame++ % 3 == 0) {
+          feed.tick(newBar: ++ticks % 20 == 0);
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      Future<void> drag(double dx, int frames) async {
+        final g = await tester.startGesture(box.center);
+        for (var i = 0; i < frames; i++) {
+          await g.moveBy(Offset(dx / frames, 0));
+          await frameWithFeed();
+        }
+        await g.up();
+      }
+
+      Future<void> pinch(double from, double to, int frames) async {
+        final a = await tester.startGesture(box.center - Offset(from, 0));
+        final b = await tester.startGesture(box.center + Offset(from, 0));
+        for (var i = 1; i <= frames; i++) {
+          final d = from + (to - from) * i / frames;
+          await a.moveTo(box.center - Offset(d, 0));
+          await b.moveTo(box.center + Offset(d, 0));
+          await frameWithFeed();
+        }
+        await a.up();
+        await b.up();
+      }
+
+      Future<void> hover(int frames) async {
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: box.center);
+        for (var i = 0; i < frames; i++) {
+          await mouse.moveTo(
+            Offset(
+              box.left + 40 + (box.width - 80) * (i % 60) / 60,
+              box.center.dy,
+            ),
+          );
+          await frameWithFeed();
+        }
+        await mouse.removePointer();
+      }
+
+      Future<void> session() async {
+        await drag(-400, 40); // scroll back through history
+        await hover(60); // read values off the crosshair
+        await pinch(40, 180, 40); // zoom in on something
+        await drag(300, 30);
+        await tester.fling(
+          find.byType(InteractiveChart<Bar>),
+          const Offset(-600, 0),
+          2500,
+        );
+        for (var i = 0; i < 40; i++) {
+          await frameWithFeed(); // the fling coasting, the feed still going
+        }
+        await pinch(180, 40, 40); // and back out
+        await drag(500, 40); // jump back toward the latest bars
+        await hover(30);
+      }
+
+      await trace(tester, key, session);
+    });
+  }
+}
+
+/// Holds a growing series and rebuilds the chart with a new list on each
+/// tick, the way an app rebuilds when a feed delivers a price.
+class LiveFeed {
+  LiveFeed(this.data, {this.step = const Duration(minutes: 1)});
+
+  List<Bar> data;
+  final Duration step;
+  final _random = math.Random(3);
+  late StateSetter _setState;
+
+  Widget app(Widget Function(List<Bar> data) chart) => StatefulBuilder(
+    builder: (context, setState) {
+      _setState = setState;
+      return chart(data);
+    },
+  );
+
+  /// Moves the newest bar's close by a random step, or opens the next bar.
+  void tick({bool newBar = false}) {
+    final last = data.last;
+    final close = last.close + (_random.nextDouble() - 0.5);
+    final updated = Bar(
+      time: last.time,
+      open: last.open,
+      high: math.max(last.high, close),
+      low: math.min(last.low, close),
+      close: close,
+      volume: last.volume + 10,
+    );
+    _setState(() {
+      data = [
+        ...data.sublist(0, data.length - 1),
+        updated,
+        if (newBar)
+          Bar(
+            time: last.time.add(step),
+            open: close,
+            high: close,
+            low: close,
+            close: close,
+            volume: 0,
+          ),
+      ];
+    });
+  }
 }

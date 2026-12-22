@@ -29,7 +29,9 @@ scenario (open the latter in DevTools or `ui.perfetto.dev`).
 | `pinch_50000`       | -                  | Pinch out, then in                             |
 | `zoomed_out_50000`  | TC-PERF-03         | Pan at 0.05 px per slot                        |
 | `hover_50000`       | TC-PERF-04         | 120 mouse moves across the chart               |
-| `live_10000`        | TC-PERF-05         | One tick per second for 20 s, a new bar every 10 |
+| `live_10000`        | TC-PERF-05         | A tick every 100 ms for 4 s, a new bar every 10 |
+| `crypto_100000`     | -                  | 100k one-second bars, ~20 live updates a second, while panning, hovering, pinching and flinging |
+| `crypto_100000_wide`| -                  | The same, zoomed far out (0.5 px per slot)     |
 
 Every chart has a value axis, a time axis, a grid, a volume histogram,
 candles, three lines and a crosshair. Each scenario runs once untimed first, to warm caches.
