@@ -1,116 +1,14 @@
 // ignore_for_file: saropa_lints/require_hover_states -- no hover styling here
 
-import "package:equatable/equatable.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/typedefs/chart_event.dart";
+import "package:interactive_chart/src/typedefs/event_overlay_config.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/widgets/event_card.dart";
 
-/// Something that happened on a day and is worth marking on the chart: a
-/// dividend, an earnings report, a revenue release and so on.
-///
-/// The event belongs to the *day* of [time] (its time of day is ignored) and
-/// is drawn at the first datum of that day.
-class ChartEvent extends Equatable {
-  const ChartEvent({
-    required this.time,
-    required this.title,
-    required this.description,
-    required this.icon,
-    this.color = const Color(0xFF3B82F6),
-  });
-
-  /// The day the event happened on.
-  final DateTime time;
-
-  /// Short heading, shown in the details overlay.
-  final String title;
-
-  /// The details shown below the title in the overlay.
-  final String description;
-
-  /// The glyph drawn in the marker.
-  final IconData icon;
-
-  /// Background of the marker.
-  final Color color;
-
-  /// A copy with the given fields replaced.
-  ChartEvent copyWith({
-    DateTime? time,
-    String? title,
-    String? description,
-    IconData? icon,
-    Color? color,
-  }) => ChartEvent(
-    time: time ?? this.time,
-    title: title ?? this.title,
-    description: description ?? this.description,
-    icon: icon ?? this.icon,
-    color: color ?? this.color,
-  );
-
-  @override
-  List<Object?> get props => [time, title, description, icon, color];
-}
-
-/// Look of the details card [EventLayer] shows when a marker is tapped.
-/// For full control use [EventLayer.overlayBuilder] instead.
-class EventOverlayConfig {
-  const EventOverlayConfig({
-    this.backgroundColor = const Color(0xFFFFFFFF),
-    this.barrierColor = const Color(0x33000000),
-    this.dismissOnBarrierTap = true,
-    this.borderRadius = const BorderRadius.all(Radius.circular(8)),
-    this.padding = const EdgeInsets.all(12),
-    this.maxWidth = 280,
-    this.boxShadow = const [
-      BoxShadow(color: Color(0x33000000), blurRadius: 12, offset: Offset(0, 4)),
-    ],
-    this.titleStyle = const TextStyle(
-      fontSize: 14,
-      fontWeight: FontWeight.w600,
-      color: Color(0xFF111111),
-      decoration: TextDecoration.none,
-    ),
-    this.descriptionStyle = const TextStyle(
-      fontSize: 12,
-      color: Color(0xFF444444),
-      decoration: TextDecoration.none,
-    ),
-    this.closeButton,
-  });
-
-  /// Fill of the card.
-  final Color backgroundColor;
-
-  /// Dimming drawn over the chart behind the card.
-  final Color barrierColor;
-
-  /// Whether a tap on the dimmed area outside the card closes the overlay.
-  final bool dismissOnBarrierTap;
-
-  /// Corner rounding of the card.
-  final BorderRadius borderRadius;
-
-  /// Space between the card's edge and its content.
-  final EdgeInsets padding;
-
-  /// The card is as wide as its text needs, up to this.
-  final double maxWidth;
-
-  /// Shadow under the card.
-  final List<BoxShadow> boxShadow;
-
-  /// Style of the title.
-  final TextStyle titleStyle;
-
-  /// Style of the description.
-  final TextStyle descriptionStyle;
-
-  /// Content of the close button, e.g. an `Icon`. Null draws a small cross.
-  /// It is wrapped in the tappable button, so it needs no gesture handling.
-  final Widget? closeButton;
-}
+export "package:interactive_chart/src/typedefs/chart_event.dart";
+export "package:interactive_chart/src/typedefs/event_overlay_config.dart";
 
 /// Marks financial events on the chart with small icons, one per event, at
 /// the day they happened on. Tapping an icon opens a card in the middle of
@@ -181,8 +79,11 @@ class EventLayer<T> extends ChartLayer<T> {
   final void Function(ChartEvent event)? onEventTap;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) =>
-      _EventLayerView<T>(layer: this, size: size, ctx: ctx, data: data);
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) => _EventLayerView<T>(layer: this, size: size, ctx: ctx, data: data);
 
   /// Index of the first datum on the same calendar day as [day], or null.
   int? _slotOfDay(List<T> data, DateTime day) {
@@ -330,7 +231,12 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
     final config = layer.overlay;
     final card =
         layer.overlayBuilder?.call(context, event, _close) ??
-        _EventCard(event: event, config: config, onClose: _close);
+        EventCard(
+          event: event,
+          config: config,
+          onClose: _close,
+          closeButtonKey: EventLayer.closeButtonKey,
+        );
     return Stack(
       children: [
         Positioned.fill(
@@ -352,96 +258,4 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
       ],
     );
   }
-}
-
-class _EventCard extends StatelessWidget {
-  const _EventCard({
-    required this.event,
-    required this.config,
-    required this.onClose,
-  });
-
-  final ChartEvent event;
-  final EventOverlayConfig config;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(maxWidth: config.maxWidth),
-    child: Container(
-      decoration: BoxDecoration(
-        color: config.backgroundColor,
-        borderRadius: config.borderRadius,
-        boxShadow: config.boxShadow,
-      ),
-      padding: config.padding,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: Text(event.title, style: config.titleStyle)),
-              const SizedBox(width: 8),
-              GestureDetector(
-                key: EventLayer.closeButtonKey,
-                behavior: HitTestBehavior.opaque,
-                onTap: onClose,
-                child: Semantics(
-                  button: true,
-                  label: "Close",
-                  child: Padding(
-                    padding: const EdgeInsets.all(2),
-                    child:
-                        config.closeButton ??
-                        _CloseGlyph(color: config.titleStyle.color),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            event.description,
-            style: config.descriptionStyle,
-            softWrap: true,
-          ),
-        ],
-      ),
-    ),
-  );
-}
-
-/// A small cross drawn with paths, so the card needs no icon font.
-class _CloseGlyph extends StatelessWidget {
-  const _CloseGlyph({required this.color});
-
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(14),
-    painter: _CloseGlyphPainter(color ?? const Color(0xFF111111)),
-  );
-}
-
-class _CloseGlyphPainter extends CustomPainter {
-  const _CloseGlyphPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final stroke = Paint()
-      ..color = color
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round;
-    canvas
-      ..drawLine(Offset.zero, Offset(size.width, size.height), stroke)
-      ..drawLine(Offset(size.width, 0), Offset(0, size.height), stroke);
-  }
-
-  @override
-  bool shouldRepaint(_CloseGlyphPainter old) => old.color != color;
 }

@@ -8,7 +8,10 @@ import "package:interactive_chart/src/painting/item_hit_region.dart";
 void main() {
   group("topmostRectAt", () {
     test("empty list", () {
-      expect(topmostRectAt(const [], Offset.zero, 10), isNull);
+      expect(
+        topmostRectAt(rects: const [], point: Offset.zero, maxWidth: 10),
+        isNull,
+      );
     });
 
     test(
@@ -17,15 +20,47 @@ void main() {
         final rects = [
           for (var i = 0; i < 10; i++) Rect.fromLTWH(i * 10.0, 0, 8, 8),
         ];
-        expect(topmostRectAt(rects, Offset.zero, 8), 0);
-        expect(topmostRectAt(rects, const Offset(7.99, 7.99), 8), 0);
-        expect(topmostRectAt(rects, const Offset(8, 4), 8), isNull); // gap
-        expect(topmostRectAt(rects, const Offset(4, 8), 8), isNull); // below
-        expect(topmostRectAt(rects, const Offset(55, 4), 8), 5);
-        expect(topmostRectAt(rects, const Offset(-1, 4), 8), isNull);
-        expect(topmostRectAt(rects, const Offset(97.9, 4), 8), 9);
-        expect(topmostRectAt(rects, const Offset(98, 4), 8), isNull);
-        expect(topmostRectAt(rects, const Offset(200, 4), 8), isNull);
+        expect(topmostRectAt(rects: rects, point: Offset.zero, maxWidth: 8), 0);
+        expect(
+          topmostRectAt(
+            rects: rects,
+            point: const Offset(7.99, 7.99),
+            maxWidth: 8,
+          ),
+          0,
+        );
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(8, 4), maxWidth: 8),
+          isNull,
+        ); // gap
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(4, 8), maxWidth: 8),
+          isNull,
+        ); // below
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(55, 4), maxWidth: 8),
+          5,
+        );
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(-1, 4), maxWidth: 8),
+          isNull,
+        );
+        expect(
+          topmostRectAt(
+            rects: rects,
+            point: const Offset(97.9, 4),
+            maxWidth: 8,
+          ),
+          9,
+        );
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(98, 4), maxWidth: 8),
+          isNull,
+        );
+        expect(
+          topmostRectAt(rects: rects, point: const Offset(200, 4), maxWidth: 8),
+          isNull,
+        );
       },
     );
 
@@ -34,9 +69,18 @@ void main() {
         for (var i = 0; i < 10; i++) Rect.fromLTWH(i * 4.0, 0, 12, 12),
       ];
       // x = 10 is inside rects 0 (0..12), 1 (4..16) and 2 (8..20).
-      expect(topmostRectAt(rects, const Offset(10, 5), 12), 2);
-      expect(topmostRectAt(rects, const Offset(1, 5), 12), 0);
-      expect(topmostRectAt(rects, const Offset(47, 5), 12), 9);
+      expect(
+        topmostRectAt(rects: rects, point: const Offset(10, 5), maxWidth: 12),
+        2,
+      );
+      expect(
+        topmostRectAt(rects: rects, point: const Offset(1, 5), maxWidth: 12),
+        0,
+      );
+      expect(
+        topmostRectAt(rects: rects, point: const Offset(47, 5), maxWidth: 12),
+        9,
+      );
     });
 
     test("a lower rect is found when the later ones miss vertically", () {
@@ -44,8 +88,14 @@ void main() {
         const Rect.fromLTWH(0, 0, 12, 12),
         const Rect.fromLTWH(4, 50, 12, 12),
       ];
-      expect(topmostRectAt(rects, const Offset(6, 6), 12), 0);
-      expect(topmostRectAt(rects, const Offset(6, 55), 12), 1);
+      expect(
+        topmostRectAt(rects: rects, point: const Offset(6, 6), maxWidth: 12),
+        0,
+      );
+      expect(
+        topmostRectAt(rects: rects, point: const Offset(6, 55), maxWidth: 12),
+        1,
+      );
     });
   });
 

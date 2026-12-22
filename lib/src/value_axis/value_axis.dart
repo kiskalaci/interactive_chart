@@ -29,10 +29,10 @@ class ValueAxisView extends StatelessWidget {
         }
         final text = config.format(v, decimals: decimals);
         final label = _labelSize(
-          text,
-          config.textStyle,
-          MediaQuery.textScalerOf(context),
-          width,
+          text: text,
+          style: config.textStyle,
+          textScaler: MediaQuery.textScalerOf(context),
+          maxWidth: width,
         );
         final dx = config.placement == ValueAxisPlacement.right
             ? 4.0
@@ -62,7 +62,11 @@ double measureValueAxisWidth(
   final decimals = valueDecimals(ctx.valueTicks);
   for (final v in ctx.valueTicks) {
     final width = LabelSizes.instance
-        .of(config.format(v, decimals: decimals), config.textStyle, textScaler)
+        .of(
+          text: config.format(v, decimals: decimals),
+          style: config.textStyle,
+          textScaler: textScaler,
+        )
         .width;
     if (width > maxWidth) {
       maxWidth = width;
@@ -73,13 +77,17 @@ double measureValueAxisWidth(
 
 /// The size of a label laid out at most [maxWidth] wide: the cached one-line
 /// size when it fits, as it does once the gutter has grown to its labels.
-Size _labelSize(
-  String text,
-  TextStyle style,
-  TextScaler textScaler,
-  double maxWidth,
-) {
-  final size = LabelSizes.instance.of(text, style, textScaler);
+Size _labelSize({
+  required String text,
+  required TextStyle style,
+  required TextScaler textScaler,
+  required double maxWidth,
+}) {
+  final size = LabelSizes.instance.of(
+    text: text,
+    style: style,
+    textScaler: textScaler,
+  );
   if (size.width <= maxWidth) {
     return size;
   }

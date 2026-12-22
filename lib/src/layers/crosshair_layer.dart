@@ -30,7 +30,11 @@ class CrosshairLayer<T> extends ChartLayer<T> {
   bool get dependsOnHighlight => true;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final index = ctx.highlightedIndex;
     if (index == null) {
       return const SizedBox.shrink();

@@ -79,12 +79,15 @@ class _TapLayer extends ChartLayer<int> {
   final List<String> log;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) =>
-      GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => log.add(name),
-        child: const SizedBox.expand(),
-      );
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () => log.add(name),
+    child: const SizedBox.expand(),
+  );
 }
 
 class _CustomLayer extends ChartLayer<int> {
@@ -93,10 +96,18 @@ class _CustomLayer extends ChartLayer<int> {
   final ValueRange? extent;
 
   @override
-  ValueRange? extentFor(List<int> data, int start, int end) => extent;
+  ValueRange? extentFor({
+    required List<int> data,
+    required int start,
+    required int end,
+  }) => extent;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) {
     onBuild(size, ctx, data);
     return const SizedBox.shrink();
   }

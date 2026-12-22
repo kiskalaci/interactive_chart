@@ -18,7 +18,11 @@ class _CaptureLayer extends ChartLayer<double> {
   final void Function(InteractiveChartContext ctx) onContext;
 
   @override
-  ValueRange? extentFor(List<double> data, int start, int end) {
+  ValueRange? extentFor({
+    required List<double> data,
+    required int start,
+    required int end,
+  }) {
     double? lo, hi;
     for (var i = start; i < end; i++) {
       lo = lo == null ? data[i] : (data[i] < lo ? data[i] : lo);
@@ -28,7 +32,11 @@ class _CaptureLayer extends ChartLayer<double> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<double> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<double> data,
+  }) {
     onContext(ctx);
     return const SizedBox.shrink();
   }

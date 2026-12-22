@@ -57,7 +57,11 @@ class CandleLayer<T> extends ChartLayer<T> {
   static bool isGap(double v) => v.isNaN || v.isInfinite;
 
   @override
-  ValueRange? extentFor(List<T> data, int start, int end) {
+  ValueRange? extentFor({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     double? lo, hi;
     for (var i = start; i < end; i++) {
       final l = lowOf(data[i]);
@@ -75,7 +79,11 @@ class CandleLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final interactive = onTap != null || onHover != null;
     final slotExtent = ctx.slotExtent;
     // A hit column is a slot wide, or a pixel when one candle stands for the
@@ -93,8 +101,8 @@ class CandleLayer<T> extends ChartLayer<T> {
       ),
       compute: (start, end) {
         final effectiveShapes = slotExtent < 1
-            ? columnShapes(ctx, data, start, end)
-            : shapes(ctx, data, start, end);
+            ? columnShapes(ctx: ctx, data: data, start: start, end: end)
+            : shapes(ctx: ctx, data: data, start: start, end: end);
         return (
           shapes: effectiveShapes,
           // Each candle answers for its whole slot column, top to bottom.
@@ -124,11 +132,11 @@ class CandleLayer<T> extends ChartLayer<T> {
       overlay: interactive
           ? (content, shift) => ItemHitRegion(
               resolve: (p) => switch (topmostRectAt(
-                content.columns,
-                p.translate(-shift, 0),
-                columnWidth,
+                rects: content.columns,
+                point: p.translate(-shift, 0),
+                maxWidth: columnWidth,
               )) {
-                final k? => _indexIn(ctx, content.shapes[k], p),
+                final k? => _indexIn(ctx: ctx, candle: content.shapes[k], p: p),
                 null => null,
               },
               onTap: onTap,
@@ -140,11 +148,11 @@ class CandleLayer<T> extends ChartLayer<T> {
 
   /// The datum under [p] (viewport coordinates) within [candle]: the candle's
   /// own, or when it stands for several, the slot under the pointer.
-  static int _indexIn(
-    InteractiveChartContext ctx,
-    CandleShape candle,
-    Offset p,
-  ) => candle.lastIndex == candle.index
+  static int _indexIn({
+    required InteractiveChartContext ctx,
+    required CandleShape candle,
+    required Offset p,
+  }) => candle.lastIndex == candle.index
       ? candle.index
       : ctx.indexAtViewportX(p.dx).clamp(candle.index, candle.lastIndex);
 
@@ -153,12 +161,12 @@ class CandleLayer<T> extends ChartLayer<T> {
   /// highest high, the lowest low and the last close, and coloured by those.
   /// Columns are counted in content pixels, so they do not shift while
   /// panning. Drawing each candle there would cost as much and only overdraw.
-  List<CandleShape> columnShapes(
-    InteractiveChartContext ctx,
-    List<T> data,
-    int start,
-    int end,
-  ) {
+  List<CandleShape> columnShapes({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     final candles = <CandleShape>[];
     int? column;
     var first = 0, last = 0;
@@ -220,12 +228,12 @@ class CandleLayer<T> extends ChartLayer<T> {
   /// The geometry of the candles in `[start, end)`, in viewport coordinates
   /// at the current scroll offset. A candle with any non-finite field is left
   /// out.
-  List<CandleShape> shapes(
-    InteractiveChartContext ctx,
-    List<T> data,
-    int start,
-    int end,
-  ) {
+  List<CandleShape> shapes({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     final bodyWidth = math.max(minBodyWidth, ctx.slotExtent * bodyWidthRatio);
     final thin = ctx.slotExtent < 2;
     final candles = <CandleShape>[];

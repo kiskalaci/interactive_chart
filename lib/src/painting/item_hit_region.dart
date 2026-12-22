@@ -144,7 +144,11 @@ class _RenderItemHitShape extends RenderBox {
 /// The topmost of [rects] containing [point], as an index into [rects], or
 /// null. [rects] must be sorted by their left edge and painted in that order
 /// (a later one on top), and none may be wider than [maxWidth].
-int? topmostRectAt(List<Rect> rects, Offset point, double maxWidth) {
+int? topmostRectAt({
+  required List<Rect> rects,
+  required Offset point,
+  required double maxWidth,
+}) {
   // The last rect whose left edge is at or before the point.
   var lo = 0;
   var hi = rects.length;

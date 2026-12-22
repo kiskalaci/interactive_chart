@@ -17,14 +17,21 @@ class _CountingLayer extends ChartLayer<int> {
   int calls = 0;
 
   @override
-  ValueRange? extentFor(List<int> data, int start, int end) {
+  ValueRange? extentFor({
+    required List<int> data,
+    required int start,
+    required int end,
+  }) {
     calls++;
     return (start * 1.0, (end - 1) * 1.0);
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) =>
-      const SizedBox.shrink();
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) => const SizedBox.shrink();
 }
 
 /// A chart with no axes (so no gutter changes the viewport after layout).
@@ -115,11 +122,16 @@ void main() {
     final data = [1, 2, 3];
 
     test("GridLayer", () {
-      expect(const GridLayer<int>().extentFor(data, 0, 3), isNull);
+      expect(
+        const GridLayer<int>().extentFor(data: data, start: 0, end: 3),
+        isNull,
+      );
     });
     test("HistogramLayer by default", () {
       expect(
-        HistogramLayer<int>(valueOf: (i) => 1e9).extentFor(data, 0, 3),
+        HistogramLayer<int>(
+          valueOf: (i) => 1e9,
+        ).extentFor(data: data, start: 0, end: 3),
         isNull,
       );
     });
@@ -128,12 +140,15 @@ void main() {
         LineLayer<int>(
           valueOf: (i) => 1e9,
           contributesToExtent: false,
-        ).extentFor(data, 0, 3),
+        ).extentFor(data: data, start: 0, end: 3),
         isNull,
       );
     });
     test("CrosshairLayer", () {
-      expect(const CrosshairLayer<int>().extentFor(data, 0, 3), isNull);
+      expect(
+        const CrosshairLayer<int>().extentFor(data: data, start: 0, end: 3),
+        isNull,
+      );
     });
 
     testWidgets("an opted-out layer does not move the extent", (tester) async {
@@ -156,8 +171,8 @@ void main() {
         valueOf: (i) => [4.0, 9.0, 2.0, 50.0][i],
         contributesToExtent: true,
       );
-      expect(layer.extentFor([0, 1, 2, 3], 0, 3), (0, 9));
-      expect(layer.extentFor([0, 1, 2, 3], 0, 4), (0, 50));
+      expect(layer.extentFor(data: [0, 1, 2, 3], start: 0, end: 3), (0, 9));
+      expect(layer.extentFor(data: [0, 1, 2, 3], start: 0, end: 4), (0, 50));
     });
 
     test("ignores NaN and infinity; all-gap range contributes nothing", () {
@@ -165,8 +180,8 @@ void main() {
         valueOf: (i) => [double.nan, double.infinity, 3.0][i],
         contributesToExtent: true,
       );
-      expect(layer.extentFor([0, 1, 2], 0, 3), (0, 3));
-      expect(layer.extentFor([0, 1, 2], 0, 2), isNull);
+      expect(layer.extentFor(data: [0, 1, 2], start: 0, end: 3), (0, 3));
+      expect(layer.extentFor(data: [0, 1, 2], start: 0, end: 2), isNull);
     });
   });
 

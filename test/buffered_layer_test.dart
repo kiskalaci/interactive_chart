@@ -26,16 +26,19 @@ class _Probe extends ChartLayer<int> {
   (int, int) range = (0, 0);
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) =>
-      BufferedLayer<(int, int)>(
-        ctx: ctx,
-        cacheKey: (this, ctx.dataRevision, ctx.slotExtent, size.height),
-        compute: (start, end) {
-          computes++;
-          return range = (start, end);
-        },
-        paintersOf: (_) => [(key: null, painter: _CountingPainter(this))],
-      );
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) => BufferedLayer<(int, int)>(
+    ctx: ctx,
+    cacheKey: (this, ctx.dataRevision, ctx.slotExtent, size.height),
+    compute: (start, end) {
+      computes++;
+      return range = (start, end);
+    },
+    paintersOf: (_) => [(key: null, painter: _CountingPainter(this))],
+  );
 }
 
 class _CountingPainter extends CustomPainter {

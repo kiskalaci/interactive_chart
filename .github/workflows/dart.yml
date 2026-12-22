@@ -29,8 +29,7 @@ jobs:
         run: flutter pub get
         working-directory: widgetbook
 
-      # The benchmark project is analysed from the root, so its imports
-      # (integration_test, interactive_chart_benchmark) must resolve.
+      # Needed to analyze the benchmark project below.
       - name: Install benchmark dependencies
         run: flutter pub get
         working-directory: benchmark
@@ -42,6 +41,16 @@ jobs:
       # analysis_options.yaml and analysis_options_custom.yaml.
       - name: Analyze project source (flutter_lints + saropa_lints)
         run: flutter analyze --fatal-infos
+
+      # Excluded from the root analysis, so each is analyzed with its own
+      # analysis_options.yaml.
+      - name: Analyze widgetbook
+        run: flutter analyze --fatal-infos
+        working-directory: widgetbook
+
+      - name: Analyze benchmark
+        run: flutter analyze --fatal-infos
+        working-directory: benchmark
 
       - name: Run tests
         run: flutter test --coverage

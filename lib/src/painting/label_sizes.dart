@@ -31,7 +31,11 @@ class LabelSizes {
 
   /// The size of [text] in [style] at [textScaler], laid out on one line with
   /// no width limit.
-  Size of(String text, TextStyle style, TextScaler textScaler) {
+  Size of({
+    required String text,
+    required TextStyle style,
+    required TextScaler textScaler,
+  }) {
     _listenForFontChanges();
     final key = (text, style, textScaler);
     final cached = _sizes.remove(key);

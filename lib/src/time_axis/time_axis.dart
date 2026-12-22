@@ -38,7 +38,7 @@ class TimeAxisView extends StatelessWidget {
             : config.textStyle;
         final text = config.format(mark.time, mark.weight);
         final labelWidth = LabelSizes.instance
-            .of(text, style, textScaler)
+            .of(text: text, style: style, textScaler: textScaler)
             .width;
 
         final left = x - labelWidth / 2;
@@ -73,7 +73,7 @@ class TimeAxisView extends StatelessWidget {
         // re-centre it on its slot rather than letting it lean right.
         final style = v.style.copyWith(fontWeight: FontWeight.bold);
         final boldWidth = LabelSizes.instance
-            .of(v.text, style, textScaler)
+            .of(text: v.text, style: style, textScaler: textScaler)
             .width;
         labels.add(
           // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL

@@ -31,26 +31,34 @@ void main() {
       final sizes = LabelSizes();
       for (final text in ["12:30", "2024", "Mar", "1,234.56", ""]) {
         expect(
-          sizes.of(text, _style, TextScaler.noScaling),
+          sizes.of(text: text, style: _style, textScaler: TextScaler.noScaling),
           _measured(text, _style, TextScaler.noScaling),
         );
       }
       expect(sizes.layouts, 5);
       sizes
-        ..of("12:30", _style, TextScaler.noScaling)
-        ..of("2024", _style, TextScaler.noScaling);
+        ..of(text: "12:30", style: _style, textScaler: TextScaler.noScaling)
+        ..of(text: "2024", style: _style, textScaler: TextScaler.noScaling);
       expect(sizes.layouts, 5);
     });
 
     test("style and text scale are part of the key", () {
       final sizes = LabelSizes();
-      final plain = sizes.of("12:30", _style, TextScaler.noScaling);
-      final bold = sizes.of(
-        "12:30",
-        _style.copyWith(fontWeight: FontWeight.bold),
-        TextScaler.noScaling,
+      final plain = sizes.of(
+        text: "12:30",
+        style: _style,
+        textScaler: TextScaler.noScaling,
       );
-      final scaled = sizes.of("12:30", _style, const TextScaler.linear(2));
+      final bold = sizes.of(
+        text: "12:30",
+        style: _style.copyWith(fontWeight: FontWeight.bold),
+        textScaler: TextScaler.noScaling,
+      );
+      final scaled = sizes.of(
+        text: "12:30",
+        style: _style,
+        textScaler: const TextScaler.linear(2),
+      );
       expect(sizes.layouts, 3);
       expect(scaled.width, closeTo(plain.width * 2, 1));
       expect(
@@ -62,27 +70,40 @@ void main() {
         ),
       );
       // An equal style built separately is the same key.
-      sizes.of("12:30", const TextStyle(fontSize: 11), TextScaler.noScaling);
+      sizes.of(
+        text: "12:30",
+        style: const TextStyle(fontSize: 11),
+        textScaler: TextScaler.noScaling,
+      );
       expect(sizes.layouts, 3);
     });
 
     test("keeps at most capacity sizes, dropping the least recently used", () {
       final sizes = LabelSizes(capacity: 3)
-        ..of("a", _style, TextScaler.noScaling)
-        ..of("b", _style, TextScaler.noScaling)
-        ..of("c", _style, TextScaler.noScaling)
-        ..of("a", _style, TextScaler.noScaling) // a is now the most recent
-        ..of("d", _style, TextScaler.noScaling); // drops b
+        ..of(text: "a", style: _style, textScaler: TextScaler.noScaling)
+        ..of(text: "b", style: _style, textScaler: TextScaler.noScaling)
+        ..of(text: "c", style: _style, textScaler: TextScaler.noScaling)
+        ..of(
+          text: "a",
+          style: _style,
+          textScaler: TextScaler.noScaling,
+        ) // a is now the most recent
+        ..of(
+          text: "d",
+          style: _style,
+          textScaler: TextScaler.noScaling,
+        ); // drops b
       expect(sizes, hasLength(3));
       expect(sizes.layouts, 4);
-      sizes.of("a", _style, TextScaler.noScaling);
+      sizes.of(text: "a", style: _style, textScaler: TextScaler.noScaling);
       expect(sizes.layouts, 4);
-      sizes.of("b", _style, TextScaler.noScaling);
+      sizes.of(text: "b", style: _style, textScaler: TextScaler.noScaling);
       expect(sizes.layouts, 5);
     });
 
     testWidgetsOnce("a system font change clears it", (tester) async {
-      final sizes = LabelSizes()..of("12:30", _style, TextScaler.noScaling);
+      final sizes = LabelSizes()
+        ..of(text: "12:30", style: _style, textScaler: TextScaler.noScaling);
       expect(sizes, hasLength(1));
       // ignore: invalid_use_of_protected_member -- fakes an engine message
       await tester.binding.handleSystemMessage(<String, dynamic>{

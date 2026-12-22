@@ -38,16 +38,24 @@ class HistogramLayer<T> extends ChartLayer<T> {
   final void Function(int? index)? onHover;
 
   @override
-  ValueRange? extentFor(List<T> data, int start, int end) {
+  ValueRange? extentFor({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     if (!contributesToExtent) {
       return null;
     }
-    final hi = _rangeOf(data, start, end)?.$2;
+    final hi = _rangeOf(data: data, start: start, end: end)?.$2;
     return hi == null ? null : (0, hi);
   }
 
   /// The lowest and highest finite value in `[start, end)`.
-  ValueRange? _rangeOf(List<T> data, int start, int end) {
+  ValueRange? _rangeOf({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     double? lo, hi;
     for (var i = start; i < end; i++) {
       final v = valueOf(data[i]);
@@ -61,14 +69,18 @@ class HistogramLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     // Cached per block, so a wide zoomed-out view does not rescan every bar
     // on each frame.
     final visible = ctx
         .cached((
           this,
           #histogramRange,
-        ), () => BlockExtents((a, b) => _rangeOf(data, a, b)))
+        ), () => BlockExtents((a, b) => _rangeOf(data: data, start: a, end: b)))
         .over(ctx.visibleStart, math.min(ctx.visibleEnd, data.length));
     final localMax = math.max<double>(0, visible?.$2 ?? 0);
     if (localMax <= 0) {
@@ -97,10 +109,10 @@ class HistogramLayer<T> extends ChartLayer<T> {
               size.height,
             ),
             compute: (start, end) => _bars(
-              ctx,
-              data,
-              start,
-              end,
+              ctx: ctx,
+              data: data,
+              start: start,
+              end: end,
               barWidth: barWidth,
               stripHeight: stripHeight,
               localMax: localMax,
@@ -116,9 +128,9 @@ class HistogramLayer<T> extends ChartLayer<T> {
             overlay: interactive
                 ? (content, shift) => ItemHitRegion(
                     resolve: (p) => switch (topmostRectAt(
-                      content.rects,
-                      p.translate(-shift, 0),
-                      barWidth,
+                      rects: content.rects,
+                      point: p.translate(-shift, 0),
+                      maxWidth: barWidth,
                     )) {
                       final k? =>
                         content.lastIndices[k] == content.indices[k]
@@ -154,11 +166,11 @@ class HistogramLayer<T> extends ChartLayer<T> {
   ///
   /// With [columns] (below a pixel per slot), one 1 px bar per pixel column of
   /// content, as tall as the tallest bar in it, standing for all of them.
-  _Bars _bars(
-    InteractiveChartContext ctx,
-    List<T> data,
-    int start,
-    int end, {
+  _Bars _bars({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required int start,
+    required int end,
     required double barWidth,
     required double stripHeight,
     required double localMax,
@@ -171,7 +183,13 @@ class HistogramLayer<T> extends ChartLayer<T> {
     int? column;
     var tallest = 0.0;
 
-    void add(double left, double width, double v, int first, int last) {
+    void add({
+      required double left,
+      required double width,
+      required double v,
+      required int first,
+      required int last,
+    }) {
       final barHeight = stripHeight * (v / localMax);
       rects.add(Rect.fromLTWH(left, bottom - barHeight, width, barHeight));
       indices.add(first);
@@ -185,13 +203,25 @@ class HistogramLayer<T> extends ChartLayer<T> {
         continue;
       }
       if (!columns) {
-        add(ctx.xOf(i) - barWidth / 2, barWidth, v, i, i);
+        add(
+          left: ctx.xOf(i) - barWidth / 2,
+          width: barWidth,
+          v: v,
+          first: i,
+          last: i,
+        );
         continue;
       }
       final col = (i * ctx.slotExtent).floor();
       if (col != column) {
         if (column != null) {
-          add(column - ctx.scrollOffset, 1, tallest, first, last);
+          add(
+            left: column - ctx.scrollOffset,
+            width: 1,
+            v: tallest,
+            first: first,
+            last: last,
+          );
         }
         column = col;
         first = i;
@@ -202,7 +232,13 @@ class HistogramLayer<T> extends ChartLayer<T> {
       last = i;
     }
     if (column != null) {
-      add(column - ctx.scrollOffset, 1, tallest, first, last);
+      add(
+        left: column - ctx.scrollOffset,
+        width: 1,
+        v: tallest,
+        first: first,
+        last: last,
+      );
     }
     return (rects: rects, indices: indices, lastIndices: lastIndices);
   }
