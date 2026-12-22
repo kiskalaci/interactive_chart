@@ -38,7 +38,9 @@ jobs:
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed .
 
-      - name: Analyze project source
+      # Also runs the saropa_lints plugin (recommended tier), configured in
+      # analysis_options.yaml and analysis_options_custom.yaml.
+      - name: Analyze project source (flutter_lints + saropa_lints)
         run: flutter analyze --fatal-infos
 
       - name: Run tests

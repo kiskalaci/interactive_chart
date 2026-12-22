@@ -31,3 +31,7 @@ migrate_working_dir/
 /coverage/
 # Widget Preview related
 .widget_preview/
+
+# saropa_lints generated output
+/reports/
+/.saropa/
