@@ -29,6 +29,12 @@ jobs:
         run: flutter pub get
         working-directory: widgetbook
 
+      # The benchmark project is analysed from the root, so its imports
+      # (integration_test, interactive_chart_benchmark) must resolve.
+      - name: Install benchmark dependencies
+        run: flutter pub get
+        working-directory: benchmark
+
       - name: Verify formatting
         run: dart format --output=none --set-exit-if-changed .
 
