@@ -108,7 +108,7 @@ void main() {
 
       // Value badge with two decimals, then the time badge.
       final texts = _badgeTexts(tester);
-      expect(texts.length, 2);
+      expect(texts, hasLength(2));
       expect(texts, contains("112.00"));
     });
 
@@ -281,7 +281,7 @@ void main() {
       expect(_lines, findsOneWidget);
       expect(tester.getRect(_lines).width, 1);
       final texts = _badgeTexts(tester);
-      expect(texts.length, 1);
+      expect(texts, hasLength(1));
       // The projected time continues the 1-minute cadence.
       expect(
         texts.single,
@@ -298,12 +298,12 @@ void main() {
         tester,
         origin + Offset(h.ctx.viewportWidth - 40, 100),
       );
-      expect(_badgeTexts(tester).length, 1);
+      expect(_badgeTexts(tester), hasLength(1));
 
       await mouse.moveTo(origin + Offset(h.ctx.xOf(390), 100));
       await tester.pump();
       expect(h.ctx.highlightedProjectedTime, isNull);
-      expect(_badgeTexts(tester).length, 2);
+      expect(_badgeTexts(tester), hasLength(2));
       expect(_lines, findsNWidgets(2));
     });
   });
@@ -357,7 +357,7 @@ void main() {
       final h = await _pump(tester, crosshair: _crosshair(withValue: false));
       await _hover(tester, _slotPoint(tester, h, 12));
       expect(_lines, findsOneWidget);
-      expect(_badgeTexts(tester).length, 1); // the time badge
+      expect(_badgeTexts(tester), hasLength(1)); // the time badge
     });
 
     testWidgets("no timeOf: no time badge", (tester) async {

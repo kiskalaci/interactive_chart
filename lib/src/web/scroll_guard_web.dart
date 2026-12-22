@@ -6,8 +6,7 @@ import "package:web/web.dart" as web;
 
 class ScrollGuardImpl implements ScrollGuard {
   ScrollGuardImpl(this._getBounds) {
-    _listener = ((web.Event event) {
-      final wheel = event as web.WheelEvent;
+    _listener = ((web.WheelEvent wheel) {
       if (wheel.deltaX == 0) {
         return;
       }
@@ -18,7 +17,7 @@ class ScrollGuardImpl implements ScrollGuard {
       if (bounds.contains(
         Offset(wheel.clientX.toDouble(), wheel.clientY.toDouble()),
       )) {
-        event.preventDefault();
+        wheel.preventDefault();
       }
     }).toJS;
 
@@ -27,7 +26,7 @@ class ScrollGuardImpl implements ScrollGuard {
     web.window.addEventListener(
       "wheel",
       _listener,
-      web.AddEventListenerOptions(passive: false, capture: true) as JSAny,
+      web.AddEventListenerOptions(passive: false, capture: true),
     );
   }
 

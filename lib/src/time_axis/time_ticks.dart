@@ -127,7 +127,8 @@ List<TickMark> buildTickMarks({
   for (var i = 0; i < n; i++) {
     (byWeight[weights[i]] ??= []).add(i);
   }
-  final tiers = byWeight.keys.toList()..sort((a, b) => b.compareTo(a));
+  final tiers = byWeight.entries.toList()
+    ..sort((a, b) => b.key.compareTo(a.key));
 
   // A candidate is accepted unless an accepted mark is closer than
   // minIndexGap. Accepted marks are at least that far apart, so each bucket
@@ -148,7 +149,7 @@ List<TickMark> buildTickMarks({
 
   final accepted = <int>[];
   for (final tier in tiers) {
-    for (final i in byWeight[tier]!) {
+    for (final i in tier.value) {
       if (clear(i)) {
         accepted.add(i);
         buckets[i ~/ minIndexGap] = i;
@@ -181,8 +182,9 @@ int inferModalIntervalSeconds(List<DateTime> real, {int sampleSize = 100}) {
     counts[minutes] = (counts[minutes] ?? 0) + 1;
   }
   return (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
-      .first
-      .key;
+          .firstOrNull
+          ?.key ??
+      24 * 60 * 60;
 }
 
 /// Projects [count] time points past the end of [real], stepped
@@ -241,6 +243,7 @@ DateTime _addMonths(DateTime t, int months) {
   final lastDay = DateTime(year, month + 1, 0).day;
   final day = math.min(t.day, lastDay);
   return t.isUtc
+      // ignore: saropa_lints/avoid_datetime_constructor, saropa_lints/avoid_datetime_constructor_unvalidated -- parts are in range, day clamped
       ? DateTime.utc(
           year,
           month,
@@ -250,6 +253,7 @@ DateTime _addMonths(DateTime t, int months) {
           t.second,
           t.millisecond,
         )
+      // ignore: saropa_lints/avoid_datetime_constructor, saropa_lints/avoid_datetime_constructor_unvalidated -- parts are in range, day clamped
       : DateTime(year, month, day, t.hour, t.minute, t.second, t.millisecond);
 }
 
@@ -260,6 +264,7 @@ DateTime projectTime(
   int slotsAfterLast, {
   int sampleSize = 100,
   bool skipWeekends = true,
+  // non-empty: callers pass slotsAfterLast > 0
 }) => projectTimes(
   real,
   slotsAfterLast,

@@ -60,10 +60,11 @@ class TimeAxisView extends StatelessWidget {
       for (final v in visible) {
         if (v.mark.weight != maxWeight) {
           labels.add(
+            // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
             Positioned(
               left: v.left,
               top: 4,
-              child: Text(v.text, style: v.style),
+              child: Text(v.text, style: v.style, softWrap: false),
             ),
           );
           continue;
@@ -75,13 +76,14 @@ class TimeAxisView extends StatelessWidget {
             .of(v.text, style, textScaler)
             .width;
         labels.add(
+          // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
           Positioned(
             left: (ctx.xOf(v.mark.index) - boldWidth / 2).clamp(
               0,
               math.max(0, width - boldWidth),
             ),
             top: 4,
-            child: Text(v.text, style: style),
+            child: Text(v.text, style: style, softWrap: false),
           ),
         );
       }

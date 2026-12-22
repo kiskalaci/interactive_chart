@@ -56,6 +56,7 @@ class _ItemHitRegionState extends State<ItemHitRegion> {
   }
 
   @override
+  // ignore: saropa_lints/require_did_update_widget_check -- items can move
   void didUpdateWidget(ItemHitRegion oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_pointer == null || widget.onHover == null || _recheckScheduled) {
@@ -77,6 +78,7 @@ class _ItemHitRegionState extends State<ItemHitRegion> {
     Widget child = _ItemHitShape(resolve: widget.resolve);
     final onTap = widget.onTap;
     if (onTap != null) {
+      // ignore: saropa_lints/avoid_gesture_only_interactions, saropa_lints/require_button_semantics, saropa_lints/require_focus_indicator -- painted items, not buttons
       child = GestureDetector(
         behavior: HitTestBehavior.deferToChild,
         onTapDown: (details) => _tapped = widget.resolve(details.localPosition),
@@ -92,6 +94,7 @@ class _ItemHitRegionState extends State<ItemHitRegion> {
       );
     }
     if (widget.onHover != null) {
+      // ignore: saropa_lints/avoid_hover_only -- taps are handled above
       child = MouseRegion(
         hitTestBehavior: HitTestBehavior.deferToChild,
         onEnter: (event) => _hoverAt(event.localPosition),

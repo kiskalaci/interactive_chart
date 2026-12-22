@@ -23,6 +23,7 @@ class ValueAxisConfig extends Equatable {
 
   /// A copy with the given fields replaced. A null argument keeps the current
   /// value, so [formatter] cannot be reset to the default through this.
+  // ignore: saropa_lints/require_copy_with_null_handling -- documented on the method
   ValueAxisConfig copyWith({
     ValueAxisPlacement? placement,
     String Function(double value)? formatter,

@@ -1,5 +1,6 @@
 // Painted layers are computed for a margin beyond the view and moved, not
 // recomputed or repainted, while a pan stays within it (BufferedLayer).
+// ignore_for_file: saropa_lints/prefer_setup_teardown -- setup needs tester
 import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
@@ -260,7 +261,10 @@ void main() {
       closes[3] = 8; // now a down candle
       await tester.pumpWidget(h.app(data));
       await tester.pump();
-      expect(paintedCandles(tester).firstWhere((c) => c.index == 3).up, false);
+      expect(
+        paintedCandles(tester).firstWhere((c) => c.index == 3).up,
+        isFalse,
+      );
     });
 
     testWidgets("an autoscale change after a pan recomputes", (tester) async {

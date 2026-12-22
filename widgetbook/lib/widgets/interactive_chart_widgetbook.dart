@@ -148,6 +148,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
   @override
   void dispose() {
     _timer?.cancel();
+    _timer = null;
     _controller.dispose();
     super.dispose();
   }
@@ -188,7 +189,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
 
   /// A page of [_pageSize] candles immediately preceding [existingFirst],
   /// with its last close lined up against [existingFirst]'s open.
-  List<Candle> _generateOlderPage(Candle existingFirst) {
+  static List<Candle> _generateOlderPage(Candle existingFirst) {
     final random = math.Random(existingFirst.time.millisecondsSinceEpoch);
     var price = existingFirst.open;
     final page = <Candle>[];
@@ -250,6 +251,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
       _subscribe();
     } else {
       _timer?.cancel();
+      _timer = null;
     }
   }
 
@@ -258,7 +260,10 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
   void _onTick() {
     final now = DateTime.now();
     final bucket = _bucketStart(now);
-    final last = _candles.last;
+    final last = _candles.lastOrNull;
+    if (last == null) {
+      return;
+    }
     final newClose = math.max(
       0.5,
       last.close + (_random.nextDouble() - 0.5) * 0.6,
@@ -322,7 +327,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
     if (start > _loadThresholdSlots || _isLoadingOlder || _exhaustedOlder) {
       return;
     }
-    _loadOlderPage();
+    unawaited(_loadOlderPage());
   }
 
   Future<void> _loadOlderPage() async {
@@ -333,7 +338,11 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
     }
     // Build from the current first candle: the live feed may have changed the
     // list while the "request" was in flight.
-    final page = _generateOlderPage(_candles.first);
+    final first = _candles.firstOrNull;
+    if (first == null) {
+      return;
+    }
+    final page = _generateOlderPage(first);
     _pagesLoaded++;
     setState(() {
       _candles = _withMovingAverage([...page, ..._candles]);
@@ -389,7 +398,8 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                   ),
                 ],
                 selected: {_series},
-                onSelectionChanged: (s) => setState(() => _series = s.first),
+                onSelectionChanged: (s) =>
+                    setState(() => _series = s.firstOrNull ?? _series),
               ),
               FilledButton(
                 onPressed: () => _controller.jumpToLatest(
@@ -399,22 +409,27 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
               ),
               OutlinedButton(
                 onPressed: _toggleSubscription,
-                child: Text(_subscribed ? "Pause feed" : "Resume feed"),
+                child: Text(
+                  _subscribed ? "Pause feed" : "Resume feed",
+                  softWrap: true,
+                ),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    Icons.circle,
-                    size: 10,
-                    color: _subscribed ? colors.green : colors.red,
+                  ExcludeSemantics(
+                    child: Icon(
+                      Icons.circle,
+                      size: 10,
+                      color: _subscribed ? colors.green : colors.red,
+                    ),
                   ),
                   const SizedBox(width: 4),
-                  Text(_subscribed ? "Live" : "Paused"),
+                  Text(_subscribed ? "Live" : "Paused", softWrap: true),
                 ],
               ),
-              Text(_lastTickLabel()),
-              Text(_historyLabel()),
+              Text(_lastTickLabel(), softWrap: true),
+              Text(_historyLabel(), softWrap: true),
               AnimatedBuilder(
                 animation: _controller,
                 builder: (context, _) => Row(
@@ -503,10 +518,10 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                     ],
                   ),
                 ),
-                // Top-left loading indicator, pushed below the 22px time axis
+                // Top-start loading indicator, pushed below the 22px time axis
                 // when that axis sits at the top.
-                Positioned(
-                  left: 8,
+                PositionedDirectional(
+                  start: 8,
                   top: widget.timeAxisPlacement == TimeAxisPlacement.top
                       ? 30
                       : 8,

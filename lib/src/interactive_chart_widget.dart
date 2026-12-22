@@ -109,7 +109,7 @@ class InteractiveChart<T> extends StatefulWidget {
 }
 
 class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
-  late InteractiveChartContext ctx;
+  late final InteractiveChartContext _ctx;
   InteractiveChartController? _ownedController;
 
   double _valueAxisWidth = 56;
@@ -181,47 +181,51 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   @override
   void initState() {
     super.initState();
-    ctx = InteractiveChartContext(
+    _ctx = InteractiveChartContext(
       initialAnchor: widget.initialAnchor,
       slotExtent: widget.initialSlotExtent,
       minSlotExtent: widget.minSlotExtent,
       maxSlotExtent: widget.maxSlotExtent,
     );
-    ctx
+    _ctx
       ..setSlotCount(widget.data.length)
       ..addListener(_onContextChanged);
-    ctx.viewChanges.addListener(_onViewChanged);
+    _ctx.viewChanges.addListener(_onViewChanged);
     _attachController();
     // Prevents the browser's native "swipe to navigate back/forward" for
     // horizontal trackpad scroll while the pointer is over the chart —
     // otherwise panning with a trackpad can kick the user off the page.
     // No-op outside of a web build.
     _scrollGuard = ScrollGuard(_viewportBounds);
-    // The very first layout doesn't go through a gesture, so ctx never
+    // The very first layout doesn't go through a gesture, so _ctx never
     // calls notifyListeners() for it (see _recomputeDerivedState) — nudge
     // once, post-frame, so a controller/onVisibleRangeChanged listener sees
     // the initial range instead of the pre-layout default.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        ctx.announce();
+        _ctx.announce();
       }
     });
   }
 
   void _attachController() {
-    (widget.controller ?? (_ownedController = InteractiveChartController()))
-        .attach(ctx);
+    var controller = widget.controller;
+    if (controller == null) {
+      controller = InteractiveChartController();
+      _ownedController = controller;
+    }
+    controller.attach(_ctx);
   }
 
   @override
   void didUpdateWidget(covariant InteractiveChart<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     _autoscaleDirty = true;
-    ctx.bumpDataRevision();
+    _ctx.bumpDataRevision();
     if (widget.data.length != oldWidget.data.length) {
       // R-DATA-9: appending/changing data must not reset pan/zoom.
       final prepended = _prependedCount(oldWidget.data, widget.data);
-      ctx.setSlotCount(widget.data.length, prepended: prepended);
+      _ctx.setSlotCount(widget.data.length, prepended: prepended);
       final startExtent = _gestureStartSlotExtent;
       final startPixel = _gestureStartContentPixelAtFocal;
       if (prepended > 0 && startExtent != null && startPixel != null) {
@@ -233,7 +237,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       }
     }
     if (widget.controller != oldWidget.controller) {
-      oldWidget.controller?.detach(ctx);
+      oldWidget.controller?.detach(_ctx);
       _ownedController?.dispose();
       _ownedController = null;
       _attachController();
@@ -263,10 +267,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   }
 
   void _onContextChanged() {
-    widget.onVisibleRangeChanged?.call(ctx.visibleStart, ctx.visibleEnd);
+    widget.onVisibleRangeChanged?.call(_ctx.visibleStart, _ctx.visibleEnd);
     // R-TIME-29: a projected (data-less) slot has no datum to report.
     widget.onIndexHighlighted?.call(
-      ctx.highlightedProjectedTime == null ? ctx.highlightedIndex : null,
+      _ctx.highlightedProjectedTime == null ? _ctx.highlightedIndex : null,
     );
   }
 
@@ -286,11 +290,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   @override
   void dispose() {
     _longPressTimer?.cancel();
-    widget.controller?.detach(ctx);
-    ctx.removeListener(_onContextChanged);
-    ctx.viewChanges.removeListener(_onViewChanged);
+    _longPressTimer = null;
+    widget.controller?.detach(_ctx);
+    _ctx.removeListener(_onContextChanged);
+    _ctx.viewChanges.removeListener(_onViewChanged);
     _ownedController?.dispose();
-    ctx.dispose();
+    _ownedController = null;
+    _ctx.dispose();
     _scrollGuard.dispose();
     super.dispose();
   }
@@ -310,11 +316,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   }
 
   void _maybeAutoscale() {
-    final reEnabled = ctx.autoscale && !_wasAutoscaling;
-    _wasAutoscaling = ctx.autoscale;
-    if (ctx.autoscale) {
-      final s = ctx.visibleStart;
-      final e = ctx.visibleEnd;
+    final reEnabled = _ctx.autoscale && !_wasAutoscaling;
+    _wasAutoscaling = _ctx.autoscale;
+    if (_ctx.autoscale) {
+      final s = _ctx.visibleStart;
+      final e = _ctx.visibleEnd;
       if (s != _lastAutoscaleStart ||
           e != _lastAutoscaleEnd ||
           widget.data.length != _lastDataLength ||
@@ -341,10 +347,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           hi += 0.5;
         }
         final pad = (hi - lo) * 0.05;
-        ctx.setValueExtent(lo - pad, hi + pad);
+        _ctx.setValueExtent(lo - pad, hi + pad);
       }
     }
-    ctx.valueTicks = niceValueTicks(ctx.valueMin, ctx.valueMax);
+    _ctx.valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax);
   }
 
   /// [layer]'s extent over `[start, end)`. A very wide range (zoomed out
@@ -355,7 +361,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       return layer.extentFor(widget.data, start, end);
     }
     final data = widget.data;
-    return ctx
+    return _ctx
         .cached((
           layer,
           #extent,
@@ -366,7 +372,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// Ranges up to this many slots are always asked of the layer directly.
   static const _blockedExtentThreshold = 4096;
 
-  double _quantizeSlotExtent(double slotExtent) {
+  static double _quantizeSlotExtent(double slotExtent) {
     // R-TIME-11: quantise to steps-per-doubling so a sustained pinch doesn't
     // flicker the tick set every frame.
     const stepsPerDoubling = 6.0;
@@ -376,15 +382,15 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   void _maybeRebuildTimeTicks() {
     if (widget.data.isEmpty) {
-      ctx.timeTicks = const [];
+      _ctx.timeTicks = const [];
       return;
     }
-    final bucket = _quantizeSlotExtent(ctx.slotExtent);
+    final bucket = _quantizeSlotExtent(_ctx.slotExtent);
     // The overscroll region grows and shrinks with the viewport width, so the
     // projected marks must follow (a window made wider needs labels further
     // right). Rounded up to a multiple of 16 so a continuous resize does not
     // rebuild the whole set on every pixel.
-    final projectedCount = (ctx.projectedSlotCount + 15) ~/ 16 * 16;
+    final projectedCount = (_ctx.projectedSlotCount + 15) ~/ 16 * 16;
     if (bucket == _lastTickSlotExtentBucket &&
         widget.data.length == _lastTickSlotCount &&
         projectedCount == _lastTickProjectedCount) {
@@ -396,10 +402,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
     final realTimes = [for (final d in widget.data) widget.timeOf(d)];
     final projected = projectTimes(realTimes, projectedCount);
-    ctx.timeTicks = buildTickMarks(
+    _ctx.timeTicks = buildTickMarks(
       times: [...realTimes, ...projected],
       realCount: realTimes.length,
-      slotExtent: ctx.slotExtent,
+      slotExtent: _ctx.slotExtent,
     );
   }
 
@@ -408,14 +414,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       return;
     }
     var measured = measureValueAxisWidth(
-      ctx,
+      _ctx,
       widget.valueAxis!,
       textScaler: _textScaler,
     );
     for (final layer in widget.layers) {
       measured = math.max(
         measured,
-        layer.measureValueAxisOverlayWidth(ctx, widget.data, _textScaler),
+        layer.measureValueAxisOverlayWidth(_ctx, widget.data, _textScaler),
       );
     }
     if (measured > _valueAxisWidth) {
@@ -432,7 +438,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   // --- gestures -------------------------------------------------------
 
   void _onScaleStart(ScaleStartDetails details) {
-    _gestureStartSlotExtent = ctx.slotExtent;
+    _gestureStartSlotExtent = _ctx.slotExtent;
     // A lone finger's recorded touch-down is the focal point the gesture
     // started from, before the slop was crossed. It is only valid for a
     // gesture that has been a single pointer throughout: once a pinch has
@@ -449,7 +455,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         : details.localFocalPoint.dy;
     _appliedDy = 0;
     _verticalPanEngaged = false;
-    _gestureStartContentPixelAtFocal = ctx.scrollOffset + focalX;
+    _gestureStartContentPixelAtFocal = _ctx.scrollOffset + focalX;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
@@ -479,7 +485,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     final newContentPixelAtFocal = domainIndexAtFocal * newSlotExtent;
     final newScrollOffset = newContentPixelAtFocal - focalX;
 
-    ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+    _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
 
     if (widget.panEnabled) {
       // Cumulative from the gesture's start.
@@ -505,7 +511,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         }
       }
       if (_verticalPanEngaged) {
-        ctx.panValueByPixels(total - _appliedDy);
+        _ctx.panValueByPixels(total - _appliedDy);
         _appliedDy = total;
       }
     }
@@ -532,17 +538,17 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     if (widget.zoomEnabled && dy != 0 && dy.abs() >= dx.abs()) {
       final factor = math.exp(-dy * 0.0015);
       final focalX = event.localPosition.dx;
-      final domainIndexAtFocal = ctx.fractionalIndexAtViewportX(focalX);
-      final newSlotExtent = (ctx.slotExtent * factor).clamp(
+      final domainIndexAtFocal = _ctx.fractionalIndexAtViewportX(focalX);
+      final newSlotExtent = (_ctx.slotExtent * factor).clamp(
         widget.minSlotExtent,
         widget.maxSlotExtent,
       );
       final newScrollOffset = domainIndexAtFocal * newSlotExtent - focalX;
-      ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+      _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
     } else if (widget.panEnabled) {
       // Zoom disabled, or a horizontal-dominant scroll: pan instead, falling
       // back to `dy` for mice with no horizontal scroll axis.
-      ctx.panBy(dx != 0 ? dx : dy);
+      _ctx.panBy(dx != 0 ? dx : dy);
     }
   }
 
@@ -592,11 +598,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     if (event.pointer != _touchPointer) {
       return;
     }
+    final downAt = _touchDownPosition;
     if (_crosshairActive) {
       _updateHighlight(event.localPosition);
-    } else if ((event.localPosition - _touchDownPosition!).distance >
-        kTouchSlop) {
+    } else if (downAt != null &&
+        (event.localPosition - downAt).distance > kTouchSlop) {
       _longPressTimer?.cancel(); // it is a drag, not a long press
+      _longPressTimer = null;
     }
   }
 
@@ -607,10 +615,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     if (event.pointer != _touchPointer) {
       return;
     }
+    final downAt = _touchDownPosition;
+    final downTime = _touchDownTime;
+    if (downAt == null || downTime == null) {
+      return; // both are set together with the tracked pointer
+    }
     final wasActive = _crosshairActive;
-    final moved =
-        (event.localPosition - _touchDownPosition!).distance > kTouchSlop;
-    final quick = event.timeStamp - _touchDownTime! < kLongPressTimeout;
+    final moved = (event.localPosition - downAt).distance > kTouchSlop;
+    final quick = event.timeStamp - downTime < kLongPressTimeout;
     _endTouchCrosshair(clear: wasActive);
     if (!wasActive && !moved && quick) {
       _updateHighlight(event.localPosition); // a tap
@@ -642,19 +654,19 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     if (!widget.crosshairEnabled) {
       return;
     }
-    final index = ctx.indexAtViewportX(localPosition.dx);
+    final index = _ctx.indexAtViewportX(localPosition.dx);
     if (index < 0) {
-      ctx.setHighlighted(null);
+      _ctx.setHighlighted(null);
       return;
     }
     if (index < widget.data.length) {
-      ctx.setHighlighted(index);
+      _ctx.setHighlighted(index);
     } else {
       final projected = projectTimes(
         _tailTimes(),
         index - widget.data.length + 1,
       );
-      ctx.setHighlighted(index, projectedTime: projected.last);
+      _ctx.setHighlighted(index, projectedTime: projected.lastOrNull);
     }
   }
 
@@ -671,7 +683,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// default `sampleSize`).
   static const _projectionSampleSize = 100;
 
-  void _clearHighlight() => ctx.setHighlighted(null);
+  void _clearHighlight() => _ctx.setHighlighted(null);
 
   // --- axis gutter scroll/drag-to-zoom (R-ZOOM-2, R-SCROLL-6..8) --------
   //
@@ -679,18 +691,18 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   // (time); scrolling or dragging on the value axis zooms y (value),
   // switching autoscale off; double-tapping the value axis restores it.
   // Each event re-anchors on the pointer's *current* position against the
-  // *current* ctx state (like the main viewport's plain-wheel zoom), so
+  // *current* _ctx state (like the main viewport's plain-wheel zoom), so
   // there is no gesture-start bookkeeping and no drift across many events.
 
   void _zoomTimeAxisAt(double focalX, double factor) {
-    final domainIndexAtFocal = ctx.fractionalIndexAtViewportX(focalX);
-    final newSlotExtent = (ctx.slotExtent * factor).clamp(
+    final domainIndexAtFocal = _ctx.fractionalIndexAtViewportX(focalX);
+    final newSlotExtent = (_ctx.slotExtent * factor).clamp(
       widget.minSlotExtent,
       widget.maxSlotExtent,
     );
     final newContentPixelAtFocal = domainIndexAtFocal * newSlotExtent;
     final newScrollOffset = newContentPixelAtFocal - focalX;
-    ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+    _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
   }
 
   void _onTimeAxisPointerSignal(PointerSignalEvent event) {
@@ -711,7 +723,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   }
 
   void _zoomValueAxisAt(double focalY, double factor) {
-    ctx.zoomValueExtent(factor, ctx.valueOfViewportY(focalY));
+    _ctx.zoomValueExtent(factor, _ctx.valueOfViewportY(focalY));
   }
 
   void _onValueAxisPointerSignal(PointerSignalEvent event) {
@@ -753,10 +765,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     return Listener(
       behavior: HitTestBehavior.opaque,
       onPointerSignal: _onValueAxisPointerSignal,
+      // ignore: saropa_lints/avoid_gesture_only_interactions -- drag zoom is pointer only
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onVerticalDragUpdate: _onValueAxisDragUpdate,
-        onDoubleTap: () => ctx.setAutoscale(true),
+        onDoubleTap: () => _ctx.setAutoscale(true),
         child: child,
       ),
     );
@@ -767,6 +780,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
+      // ignore: saropa_lints/avoid_assert_in_production -- debug-only hint
       assert(() {
         if (!constraints.hasBoundedWidth || !constraints.hasBoundedHeight) {
           throw FlutterError.fromParts([
@@ -787,6 +801,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       // An axis is only laid out when the chart is big enough to hold it and
       // still leave a viewport; in a tiny (or animating-from-zero) chart it
       // is dropped rather than overflowing.
+      final valueAxis = widget.valueAxis;
+      final timeAxis = widget.timeAxis;
       final showValueAxis =
           widget.valueAxis != null && constraints.maxWidth > _valueAxisWidth;
       final showTimeAxis =
@@ -802,7 +818,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         constraints.maxHeight - timeAxisHeight,
       );
 
-      ctx.setViewportSize(viewportWidth, viewportHeight);
+      _ctx.setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
 
       final viewport = SizedBox(
@@ -812,7 +828,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         child: ClipRect(child: _buildLayers(viewportWidth, viewportHeight)),
       );
 
-      final valueAxisWidget = !showValueAxis
+      final valueAxisWidget = !showValueAxis || valueAxis == null
           ? null
           : SizedBox(
               width: _valueAxisWidth,
@@ -821,12 +837,12 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
                 Stack(
                   children: [
                     Positioned.fill(
-                      child: ValueAxisView(ctx: ctx, config: widget.valueAxis!),
+                      child: ValueAxisView(ctx: _ctx, config: valueAxis),
                     ),
                     for (final layer in widget.layers)
                       if (layer.buildValueAxisOverlay(
                             Size(_valueAxisWidth, viewportHeight),
-                            ctx,
+                            _ctx,
                             widget.data,
                           )
                           case final overlay?)
@@ -836,13 +852,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
               ),
             );
 
-      final timeAxisWidget = !showTimeAxis
+      final timeAxisWidget = !showTimeAxis || timeAxis == null
           ? null
           : SizedBox(
               height: _timeAxisHeight,
               width: viewportWidth,
               child: _wrapTimeAxisGutter(
-                TimeAxisView(ctx: ctx, config: widget.timeAxis!),
+                TimeAxisView(ctx: _ctx, config: timeAxis),
               ),
             );
 
@@ -889,10 +905,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   Widget _buildLayer(ChartLayer<T> layer, Size size) => RepaintBoundary(
     child: layer.dependsOnHighlight
         ? ListenableBuilder(
-            listenable: ctx.highlightChanges,
-            builder: (context, _) => layer.build(size, ctx, widget.data),
+            listenable: _ctx.highlightChanges,
+            builder: (context, _) => layer.build(size, _ctx, widget.data),
           )
-        : layer.build(size, ctx, widget.data),
+        : layer.build(size, _ctx, widget.data),
   );
 
   Widget _buildLayers(double width, double height) {
@@ -905,6 +921,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     );
 
     if (widget.crosshairEnabled) {
+      // ignore: saropa_lints/avoid_hover_only -- Listener below handles touch
       stack = MouseRegion(
         onHover: (event) => _updateHighlight(event.localPosition),
         onExit: (_) => _clearHighlight(),

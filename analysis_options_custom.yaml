@@ -16,14 +16,6 @@ log_level: info # off | error | warning | info | debug
 # shed_rules: false # true disables low-severity rules under memory pressure
 # max_rss_mb: 4096 # hard memory cap (MB) for live analysis; 0 = off; default adapts to RAM
 
-# RULE PACKS
-# Enable migration / compatibility packs by uncommenting:
-# rule_packs:
-#   enabled:
-#     - collection_compat
-#     - dart_sdk_3_2
-
-# PLATFORM SETTINGS
 # Disable platforms your project doesn't target.
 platforms:
   ios: true
@@ -38,4 +30,15 @@ platforms:
 # ─────────────────────────────────────────────────────────────────────────────
 # FORMAT: rule_name: true/false
 # Add your custom rule overrides below:
-
+no_magic_string: false
+no_magic_string_in_tests: false
+require_test_description_convention: false
+require_ios_accessibility_large_text: false
+avoid_hardcoded_layout_values: false
+require_hover_states: false
+avoid_gesture_only_interactions: false
+require_button_semantics: false
+prefer_cursor_for_buttons: false
+require_focus_indicator: false
+avoid_skipped_tests: false
+avoid_hover_only: false

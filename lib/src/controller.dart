@@ -8,6 +8,7 @@ import "package:interactive_chart/src/typedefs/index_range.dart";
 class InteractiveChartController extends ChangeNotifier {
   InteractiveChartContext? _ctx;
 
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
   void attach(InteractiveChartContext ctx) {
     if (_ctx == ctx) {
       return;
@@ -20,6 +21,7 @@ class InteractiveChartController extends ChangeNotifier {
   /// Detaches from [ctx], if this controller is attached to it, so it stops
   /// receiving the chart's events and can be reused with another chart.
   /// Called by the chart when it is replaced or disposed.
+  // ignore: saropa_lints/require_notify_listeners -- runs during teardown
   void detach(InteractiveChartContext ctx) {
     if (_ctx != ctx) {
       return;
@@ -39,7 +41,6 @@ class InteractiveChartController extends ChangeNotifier {
 
   int? get highlightedIndex => _ctx?.highlightedIndex;
 
-  // ignore: avoid_positional_boolean_parameters
   void setAutoscale(bool value) => _ctx?.setAutoscale(value);
 
   /// Scrolls to the newest data (R-SCROLL-5's manual counterpart: "jump to

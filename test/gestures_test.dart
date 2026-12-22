@@ -1,6 +1,7 @@
 // Test plan section 4: pan and zoom gestures (TC-GEST-*).
 // TC-GEST-02 (horizontal drag keeps autoscale on) is in test/prepend_test.dart.
 // See docs/poc_notes.md.
+// ignore_for_file: saropa_lints/prefer_setup_teardown -- setup needs tester
 import "package:flutter/gestures.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;

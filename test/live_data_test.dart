@@ -132,7 +132,7 @@ void main() {
       expect(tester.takeException(), isNull);
       // 25 ticks added bars and updated the last one; the drag still moved the
       // view by exactly the distance travelled.
-      expect(_host.bars.length, 602);
+      expect(_host.bars, hasLength(602));
       expect(_host.ctx.scrollOffset, closeTo(start + 200, 0.5));
     });
 

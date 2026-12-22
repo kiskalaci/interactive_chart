@@ -69,8 +69,13 @@ class InteractiveChartContext extends ChangeNotifier {
   /// A value derived from the current data, created by [create] on first use
   /// and kept under [key] until the data changes ([bumpDataRevision]). Layers
   /// use it for indexes over their data, keyed by themselves.
-  V cached<V>(Object key, V Function() create) =>
-      _caches.putIfAbsent(key, create) as V;
+  V cached<V>(Object key, V Function() create) {
+    final value = _caches.putIfAbsent(key, create);
+    if (value is V) {
+      return value;
+    }
+    throw StateError("The value cached under $key is not a $V");
+  }
 
   /// The data may have changed: bumps [dataRevision] and drops everything
   /// [cached].
@@ -120,22 +125,22 @@ class InteractiveChartContext extends ChangeNotifier {
 
   /// Pins the view to the offset [offsetFor] returns, now and whenever the
   /// viewport width changes, until the user or the data moves it.
-  // A setter cannot express "pin to a computed offset".
-  // ignore: use_setters_to_change_properties
+  // ignore: use_setters_to_change_properties -- pins to a computed offset
   void pinTo(double Function() offsetFor) {
     _pin = offsetFor;
   }
 
+  // ignore: saropa_lints/require_notify_listeners -- runs during layout
   void setViewportSize(double width, double height) {
     if (viewportWidth == width && viewportHeight == height) {
       return;
     }
-    final widthChanged = viewportWidth != width;
-    viewportWidth = width;
     viewportHeight = height;
-    final wasApplied = _initialAnchorApplied;
+    // Read before the width and the anchor state change below.
+    final needsRepin = _initialAnchorApplied && viewportWidth != width;
+    viewportWidth = width;
     _applyInitialAnchorIfNeeded();
-    if (wasApplied && widthChanged && _pin != null) {
+    if (needsRepin && _pin != null) {
       _scrollOffset = _pin!();
     }
     _clampScroll();
@@ -145,6 +150,7 @@ class InteractiveChartContext extends ChangeNotifier {
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
   /// visible candles stay exactly where they were.
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
   void setSlotCount(int count, {int prepended = 0}) {
     if (slotCount == count) {
       return;
@@ -164,6 +170,7 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Scrolls to [initialAnchor] the first time the viewport has a real size
   /// — i.e. exactly once, so later data changes never reset pan/zoom
   /// (R-DATA-9).
+  // ignore: saropa_lints/require_notify_listeners -- callers run in build
   void _applyInitialAnchorIfNeeded() {
     if (_initialAnchorApplied || viewportWidth <= 0) {
       return;
@@ -224,7 +231,6 @@ class InteractiveChartContext extends ChangeNotifier {
     _notifyView();
   }
 
-  // ignore: avoid_positional_boolean_parameters
   void setHighlighted(int? index, {DateTime? projectedTime}) {
     if (highlightedIndex == index &&
         highlightedProjectedTime == projectedTime) {
@@ -237,7 +243,6 @@ class InteractiveChartContext extends ChangeNotifier {
   }
 
   // Public API mirrors Controller.setAutoscale.
-  // ignore: avoid_positional_boolean_parameters
   void setAutoscale(bool value) {
     if (autoscale == value) {
       return;
@@ -294,6 +299,7 @@ class InteractiveChartContext extends ChangeNotifier {
   int indexAtViewportX(double viewportX) =>
       fractionalIndexAtViewportX(viewportX).floor();
 
+  // ignore: saropa_lints/require_notify_listeners -- callers notify
   void _clampScroll() {
     _scrollOffset = _scrollOffset.clamp(
       minScrollOffset,

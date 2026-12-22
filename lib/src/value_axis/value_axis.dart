@@ -38,10 +38,11 @@ class ValueAxisView extends StatelessWidget {
             ? 4.0
             : width - label.width - 4.0;
         labels.add(
+          // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
           Positioned(
             left: dx,
             top: y - label.height / 2,
-            child: Text(text, style: config.textStyle),
+            child: Text(text, style: config.textStyle, softWrap: false),
           ),
         );
       }

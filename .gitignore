@@ -33,5 +33,5 @@ migrate_working_dir/
 .widget_preview/
 
 # saropa_lints generated output
-/reports/
-/.saropa/
+reports/
+.saropa/

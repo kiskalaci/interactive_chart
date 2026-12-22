@@ -1,0 +1,5 @@
+{
+    "saropaLints.violationsGroupBy": "severity",
+    "saropaLints.tier": "essential",
+    "saropaLints.enabled": true
+}

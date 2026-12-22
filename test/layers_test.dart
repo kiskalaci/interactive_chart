@@ -357,7 +357,7 @@ void main() {
         slotExtent: 20,
       );
       final bodies = [for (final c in paintedCandles(tester)) c.body];
-      expect(bodies.length, 5);
+      expect(bodies, hasLength(5));
       for (final r in bodies) {
         expect(r.width, closeTo(14, 1e-6)); // 20 * 0.7
         expect(r.height, closeTo(1, 1e-6)); // flat: at least 1 px
@@ -421,7 +421,7 @@ void main() {
         slotExtent: 20,
       );
       final shapes = paintedCandles(tester);
-      expect(shapes.length, 3);
+      expect(shapes, hasLength(3));
       for (final c in shapes) {
         expect(c.wick.width, 1);
         expect(c.wick.center.dx, closeTo(h.ctx.xOf(c.index), 1e-6));
@@ -621,7 +621,7 @@ void main() {
       final heights = [for (final r in paintedBars(tester)) r.height]..sort();
       expect(heights.last, closeTo(strip, 1e-6));
       // 8 : 4 : 2 : 1 are in proportion.
-      expect(heights.toSet().length, 4);
+      expect(heights.toSet(), hasLength(4));
       expect(heights.last / heights.first, closeTo(8, 0.01));
     });
 
@@ -660,7 +660,7 @@ void main() {
       await _pump(tester, () => [hist((i) => i == 3 ? -5 : 10)], count: 10);
       expect(tester.takeException(), isNull);
       // The 9 positive bars; a bar of zero or less is not drawn.
-      expect(paintedBars(tester).length, 9);
+      expect(paintedBars(tester), hasLength(9));
       expect(paintedBars(tester).every((r) => r.height > 0), isTrue);
     });
 
@@ -669,7 +669,7 @@ void main() {
       final h = await _pump(tester, () => [hist((i) => 10)], count: 12);
       final origin = tester.getTopLeft(_chartFinder);
       final bars = paintedBars(tester);
-      expect(bars.length, 12);
+      expect(bars, hasLength(12));
       for (var i = 0; i < bars.length; i++) {
         expect(bars[i].center.dx, closeTo(h.ctx.xOf(i), 1e-9));
         expect(bars[i].bottom, closeTo(h.ctx.viewportHeight, 1e-9));
@@ -739,7 +739,7 @@ void main() {
         );
         // One run through all ten points, in order.
         final runs = paintedLineRuns(tester);
-        expect(runs.length, 1);
+        expect(runs, hasLength(1));
         expect(runs.single, [
           for (var i = 0; i < 10; i++)
             Offset(h.ctx.xOf(i), h.ctx.yOf(10.0 + i * 2)),

@@ -144,7 +144,7 @@ void main() {
         realCount: 1,
         slotExtent: 8,
       );
-      expect(marks.length, 1);
+      expect(marks, hasLength(1));
       expect(marks.single.index, 0);
     });
 
@@ -387,12 +387,12 @@ void main() {
             timeWeight(times[i - 1], times[i]),
         ];
         expect(
-          weights.where((w) => w == TickMarkWeight.year).length,
-          1,
+          weights.where((w) => w == TickMarkWeight.year),
+          hasLength(1),
         ); // only the first bar
         expect(
-          weights.where((w) => w == TickMarkWeight.month).length,
-          11,
+          weights.where((w) => w == TickMarkWeight.month),
+          hasLength(11),
         ); // Feb..Dec
         expect(weights.where((w) => w == TickMarkWeight.day).length, 366 - 12);
       },
@@ -675,7 +675,7 @@ void main() {
       final before = DateTime.now();
       final projected = projectTimes(const [], 3);
       final after = DateTime.now();
-      expect(projected.length, 3);
+      expect(projected, hasLength(3));
       expect(projected[0].isAfter(before), isTrue);
       expect(
         projected[0].isBefore(after.add(const Duration(days: 1, seconds: 1))),

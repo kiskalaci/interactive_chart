@@ -232,7 +232,7 @@ void main() {
         ],
         count: 400,
       );
-      expect(paintedLineRuns(tester).length, 2);
+      expect(paintedLineRuns(tester), hasLength(2));
     });
   });
 

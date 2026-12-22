@@ -1,6 +1,4 @@
-// Widgetbook still takes the Flutter ThemeData, so keep this import.
-// ignore: deprecated_member_use
-import "package:flutter/material.dart";
+import "package:material_ui/material_ui.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 
@@ -15,17 +13,21 @@ class WidgetbookApp extends StatelessWidget {
   const WidgetbookApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return Widgetbook.material(
-      directories: directories,
-      addons: [
-        MaterialThemeAddon(
-          themes: [
-            WidgetbookTheme(name: "Light", data: ThemeData.light()),
-            WidgetbookTheme(name: "Dark", data: ThemeData.dark()),
-          ],
+  Widget build(BuildContext context) => Widgetbook.material(
+    directories: directories,
+    addons: [
+      // Not MaterialThemeAddon: that themes Flutter's own Material library,
+      // which the material_ui widgets in the use cases do not look up.
+      ThemeAddon<ThemeData>(
+        themes: [
+          WidgetbookTheme(name: "Light", data: ThemeData.light()),
+          WidgetbookTheme(name: "Dark", data: ThemeData.dark()),
+        ],
+        themeBuilder: (context, theme, child) => Theme(
+          data: theme,
+          child: Material(child: child),
         ),
-      ],
-    );
-  }
+      ),
+    ],
+  );
 }

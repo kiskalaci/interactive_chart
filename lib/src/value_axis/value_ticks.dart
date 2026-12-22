@@ -79,7 +79,7 @@ String truncateToDecimals(double value, int decimals) {
   final mantissa = exponentAt == -1 ? text : text.substring(0, exponentAt);
   final exponent = exponentAt == -1
       ? 0
-      : int.parse(text.substring(exponentAt + 1));
+      : int.tryParse(text.substring(exponentAt + 1)) ?? 0;
   final pointAt = mantissa.indexOf(".");
   final whole = pointAt == -1 ? mantissa : mantissa.substring(0, pointAt);
   final fraction = pointAt == -1 ? "" : mantissa.substring(pointAt + 1);
@@ -92,12 +92,12 @@ String truncateToDecimals(double value, int decimals) {
   if (pointPosition <= 0) {
     integerPart = "0";
     fractionPart = "${"0" * -pointPosition}$digits";
-  } else if (pointPosition >= digits.length) {
-    integerPart = digits + "0" * (pointPosition - digits.length);
-    fractionPart = "";
-  } else {
+  } else if (pointPosition < digits.length) {
     integerPart = digits.substring(0, pointPosition);
     fractionPart = digits.substring(pointPosition);
+  } else {
+    integerPart = digits + "0" * (pointPosition - digits.length);
+    fractionPart = "";
   }
   // `0.5e1` style leading zeros do not occur in `toString()`, but keep the
   // integer part canonical anyway.

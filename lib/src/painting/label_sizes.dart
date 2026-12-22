@@ -49,7 +49,7 @@ class LabelSizes {
     _layouts++;
     _sizes[key] = size;
     if (_sizes.length > capacity) {
-      _sizes.remove(_sizes.keys.first);
+      _sizes.remove(_sizes.keys.firstOrNull);
     }
     return size;
   }

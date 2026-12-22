@@ -47,10 +47,10 @@ class CandlePainter extends CustomPainter {
     final up = Paint()..color = upColor;
     final down = Paint()..color = downColor;
     for (final candle in candles) {
-      final paint = candle.up ? up : down;
+      final fill = candle.up ? up : down;
       canvas
-        ..drawRect(candle.wick, paint)
-        ..drawRect(candle.body, paint);
+        ..drawRect(candle.wick, fill)
+        ..drawRect(candle.body, fill);
     }
   }
 
@@ -74,9 +74,9 @@ class BarPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
+    final fill = Paint()..color = color;
     for (final bar in bars) {
-      canvas.drawRect(bar, paint);
+      canvas.drawRect(bar, fill);
     }
   }
 

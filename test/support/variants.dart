@@ -93,6 +93,7 @@ void testWidgets(
     },
     variant: screenVariant,
     timeout: timeout,
+    // ignore: saropa_lints/avoid_skipped_tests -- passes the caller's flag, off by default
     skip: skip,
   );
 }
@@ -105,5 +106,6 @@ void testWidgetsOnce(
   Timeout? timeout,
   bool skip = false,
 }) {
+  // ignore: saropa_lints/avoid_skipped_tests -- passes the caller's flag, off by default
   ft.testWidgets(description, callback, timeout: timeout, skip: skip);
 }

@@ -100,7 +100,7 @@ class _BufferedLayerState<C> extends State<BufferedLayer<C>> {
             child: RepaintBoundary(
               child: Stack(
                 children: [
-                  for (final p in _painters!)
+                  for (final p in _painters ?? const <KeyedPainter>[])
                     Positioned.fill(
                       key: p.key,
                       child: CustomPaint(painter: p.painter),

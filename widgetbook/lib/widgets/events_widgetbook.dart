@@ -1,3 +1,4 @@
+import "package:interactive_chart/demo_candles.dart";
 import "package:material_ui/material_ui.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";

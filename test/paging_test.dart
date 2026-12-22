@@ -2,6 +2,7 @@
 // paging API, so these drive the documented pattern (see PagingHost in
 // test/support/hosts.dart) through onVisibleRangeChanged. See
 // docs/poc_notes.md.
+// ignore_for_file: saropa_lints/prefer_setup_teardown -- setup needs tester
 import "dart:async";
 
 import "package:flutter/widgets.dart";
@@ -93,7 +94,7 @@ void main() {
       TestPointer().hover(tester.getCenter(_chartFinder));
       await tester.pump(const Duration(seconds: 1));
       expect(_host.requests, 1);
-      expect(script.pending.length, 1);
+      expect(script.pending, hasLength(1));
     },
   );
 
@@ -106,7 +107,7 @@ void main() {
 
       script.complete(120);
       await tester.pumpAndSettle();
-      expect(_host.data.length, 520);
+      expect(_host.data, hasLength(520));
       expect(_host.controller.visibleRange.$1, 120);
 
       // Nothing more is requested without the user doing anything.
@@ -195,7 +196,7 @@ void main() {
   ) async {
     final script = await _pump(tester);
     await _toStart(tester);
-    expect(script.pending.length, 1);
+    expect(script.pending, hasLength(1));
 
     await tester.pumpWidget(const SizedBox());
     script.complete(120);
@@ -302,7 +303,7 @@ void main() {
   ) async {
     final script = await _pump(tester);
     await _toStart(tester);
-    expect(script.pending.length, 1);
+    expect(script.pending, hasLength(1));
     final before = _host.controller.visibleRange;
 
     _host.appendLive(2);
@@ -335,7 +336,7 @@ void main() {
     (tester) async {
       final script = await _pump(tester, anchor: ChartAnchor.left);
       expect(_host.requests, 1);
-      expect(script.pending.length, 1);
+      expect(script.pending, hasLength(1));
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(_host.requests, 1);

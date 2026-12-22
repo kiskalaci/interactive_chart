@@ -1,5 +1,6 @@
 // Test plan section 10: controller and callbacks (TC-CTRL-*, TC-CB-*).
 // TC-CTRL-05 is in test/jump_to_latest_test.dart. See docs/poc_notes.md.
+// ignore_for_file: saropa_lints/prefer_setup_teardown -- setup needs tester
 import "package:flutter/gestures.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
@@ -357,7 +358,7 @@ void main() {
       addTearDown(c.dispose);
       await tester.pumpWidget(_app(c, onRange: (s, e) => calls.add((s, e))));
       await tester.pumpAndSettle();
-      expect(calls.length, 1);
+      expect(calls, hasLength(1));
       expect(calls.single, c.visibleRange);
       expect(calls.single.$1, 0);
       expect(calls.single.$2, greaterThan(20));

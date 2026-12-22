@@ -13,7 +13,7 @@ import "package:interactive_chart/src/web/scroll_guard_stub.dart"
 /// This assumes the Flutter view's logical-pixel origin coincides with the
 /// browser viewport's origin, true for the common full-page embedding but
 /// not guaranteed for a Flutter view offset within a larger host page.
-// ignore: one_member_abstracts, Ignored because this is a web-only API and the stub implementation is empty.
+// ignore: one_member_abstracts -- shared by the web and stub classes
 abstract class ScrollGuard {
   factory ScrollGuard(Rect? Function() getBounds) = impl.ScrollGuardImpl;
 

@@ -54,7 +54,7 @@ class CandleLayer<T> extends ChartLayer<T> {
   /// Fires with the hovered candle's index on enter, and `null` on exit.
   final void Function(int? index)? onHover;
 
-  bool _isGap(double v) => v.isNaN || v.isInfinite;
+  static bool isGap(double v) => v.isNaN || v.isInfinite;
 
   @override
   ValueRange? extentFor(List<T> data, int start, int end) {
@@ -62,7 +62,7 @@ class CandleLayer<T> extends ChartLayer<T> {
     for (var i = start; i < end; i++) {
       final l = lowOf(data[i]);
       final h = highOf(data[i]);
-      if (_isGap(l) || _isGap(h)) {
+      if (isGap(l) || isGap(h)) {
         continue;
       }
       lo = lo == null ? l : math.min(lo, l);
@@ -92,15 +92,15 @@ class CandleLayer<T> extends ChartLayer<T> {
         size.height,
       ),
       compute: (start, end) {
-        final shapes = slotExtent < 1
-            ? _columnShapes(ctx, data, start, end)
-            : _shapes(ctx, data, start, end);
+        final effectiveShapes = slotExtent < 1
+            ? columnShapes(ctx, data, start, end)
+            : shapes(ctx, data, start, end);
         return (
-          shapes: shapes,
+          shapes: effectiveShapes,
           // Each candle answers for its whole slot column, top to bottom.
           columns: interactive
               ? [
-                  for (final c in shapes)
+                  for (final c in effectiveShapes)
                     Rect.fromLTWH(
                       c.wick.center.dx - columnWidth / 2,
                       0,
@@ -153,7 +153,7 @@ class CandleLayer<T> extends ChartLayer<T> {
   /// highest high, the lowest low and the last close, and coloured by those.
   /// Columns are counted in content pixels, so they do not shift while
   /// panning. Drawing each candle there would cost as much and only overdraw.
-  List<CandleShape> _columnShapes(
+  List<CandleShape> columnShapes(
     InteractiveChartContext ctx,
     List<T> data,
     int start,
@@ -195,7 +195,7 @@ class CandleLayer<T> extends ChartLayer<T> {
       final high = highOf(datum);
       final low = lowOf(datum);
       final close = closeOf(datum);
-      if (_isGap(open) || _isGap(high) || _isGap(low) || _isGap(close)) {
+      if (isGap(open) || isGap(high) || isGap(low) || isGap(close)) {
         continue;
       }
       final col = (i * ctx.slotExtent).floor();
@@ -220,7 +220,7 @@ class CandleLayer<T> extends ChartLayer<T> {
   /// The geometry of the candles in `[start, end)`, in viewport coordinates
   /// at the current scroll offset. A candle with any non-finite field is left
   /// out.
-  List<CandleShape> _shapes(
+  List<CandleShape> shapes(
     InteractiveChartContext ctx,
     List<T> data,
     int start,
@@ -236,7 +236,7 @@ class CandleLayer<T> extends ChartLayer<T> {
       final h = highOf(datum);
       final l = lowOf(datum);
       final c = closeOf(datum);
-      if (_isGap(o) || _isGap(h) || _isGap(l) || _isGap(c)) {
+      if (isGap(o) || isGap(h) || isGap(l) || isGap(c)) {
         continue;
       }
 

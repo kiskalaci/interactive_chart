@@ -1,3 +1,5 @@
+// ignore_for_file: saropa_lints/require_hover_states -- no hover styling here
+
 import "package:equatable/equatable.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
@@ -31,6 +33,21 @@ class ChartEvent extends Equatable {
 
   /// Background of the marker.
   final Color color;
+
+  /// A copy with the given fields replaced.
+  ChartEvent copyWith({
+    DateTime? time,
+    String? title,
+    String? description,
+    IconData? icon,
+    Color? color,
+  }) => ChartEvent(
+    time: time ?? this.time,
+    title: title ?? this.title,
+    description: description ?? this.description,
+    icon: icon ?? this.icon,
+    color: color ?? this.color,
+  );
 
   @override
   List<Object?> get props => [time, title, description, icon, color];
@@ -203,14 +220,22 @@ class _EventLayerView<T> extends StatefulWidget {
 }
 
 class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
-  ChartEvent? _selected;
+  /// The event whose card is open. A notifier, so that opening and closing
+  /// the card does not rebuild the markers.
+  final _selected = ValueNotifier<ChartEvent?>(null);
 
   void _open(ChartEvent event) {
     widget.layer.onEventTap?.call(event);
-    setState(() => _selected = event);
+    _selected.value = event;
   }
 
-  void _close() => setState(() => _selected = null);
+  void _close() => _selected.value = null;
+
+  @override
+  void dispose() {
+    _selected.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -252,9 +277,9 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
         continue;
       }
       final x = ctx.xOf(slot);
-      for (var k = 0; k < stack.length; k++) {
-        final event = stack[k];
+      for (final (k, event) in stack.indexed) {
         markers.add(
+          // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
           Positioned(
             key: ValueKey(event),
             left: x - markerSize / 2,
@@ -264,17 +289,17 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: () => _open(event),
-              child: DecoratedBox(
+              child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: event.color,
                 ),
-                child: Center(
-                  child: Icon(
-                    event.icon,
-                    size: layer.iconSize,
-                    color: layer.iconColor,
-                  ),
+                alignment: Alignment.center,
+                child: Icon(
+                  event.icon,
+                  size: layer.iconSize,
+                  color: layer.iconColor,
+                  semanticLabel: event.title,
                 ),
               ),
             ),
@@ -283,12 +308,19 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
       }
     }
 
-    final selected = _selected;
     return Stack(
       children: [
         ...markers,
-        if (selected != null && layer.events.contains(selected))
-          Positioned.fill(child: _buildOverlay(context, selected)),
+        // Empty while no card is open, and then lets pointers through.
+        Positioned.fill(
+          child: ValueListenableBuilder<ChartEvent?>(
+            valueListenable: _selected,
+            builder: (context, selected, _) =>
+                selected != null && layer.events.contains(selected)
+                ? _buildOverlay(context, selected)
+                : const SizedBox.shrink(),
+          ),
+        ),
       ],
     );
   }
@@ -336,44 +368,46 @@ class _EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: BoxConstraints(maxWidth: config.maxWidth),
-    child: DecoratedBox(
+    child: Container(
       decoration: BoxDecoration(
         color: config.backgroundColor,
         borderRadius: config.borderRadius,
         boxShadow: config.boxShadow,
       ),
-      child: Padding(
-        padding: config.padding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: Text(event.title, style: config.titleStyle)),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  key: EventLayer.closeButtonKey,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onClose,
-                  child: Semantics(
-                    button: true,
-                    label: "Close",
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child:
-                          config.closeButton ??
-                          _CloseGlyph(color: config.titleStyle.color),
-                    ),
+      padding: config.padding,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(event.title, style: config.titleStyle)),
+              const SizedBox(width: 8),
+              GestureDetector(
+                key: EventLayer.closeButtonKey,
+                behavior: HitTestBehavior.opaque,
+                onTap: onClose,
+                child: Semantics(
+                  button: true,
+                  label: "Close",
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child:
+                        config.closeButton ??
+                        _CloseGlyph(color: config.titleStyle.color),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(event.description, style: config.descriptionStyle),
-          ],
-        ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            event.description,
+            style: config.descriptionStyle,
+            softWrap: true,
+          ),
+        ],
       ),
     ),
   );
@@ -399,13 +433,13 @@ class _CloseGlyphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
+    final stroke = Paint()
       ..color = color
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
     canvas
-      ..drawLine(Offset.zero, Offset(size.width, size.height), paint)
-      ..drawLine(Offset(size.width, 0), Offset(0, size.height), paint);
+      ..drawLine(Offset.zero, Offset(size.width, size.height), stroke)
+      ..drawLine(Offset(size.width, 0), Offset(0, size.height), stroke);
   }
 
   @override

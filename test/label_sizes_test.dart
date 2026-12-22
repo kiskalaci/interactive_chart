@@ -73,7 +73,7 @@ void main() {
         ..of("c", _style, TextScaler.noScaling)
         ..of("a", _style, TextScaler.noScaling) // a is now the most recent
         ..of("d", _style, TextScaler.noScaling); // drops b
-      expect(sizes.length, 3);
+      expect(sizes, hasLength(3));
       expect(sizes.layouts, 4);
       sizes.of("a", _style, TextScaler.noScaling);
       expect(sizes.layouts, 4);
@@ -83,12 +83,12 @@ void main() {
 
     testWidgetsOnce("a system font change clears it", (tester) async {
       final sizes = LabelSizes()..of("12:30", _style, TextScaler.noScaling);
-      expect(sizes.length, 1);
-      // ignore: invalid_use_of_protected_member
+      expect(sizes, hasLength(1));
+      // ignore: invalid_use_of_protected_member -- fakes an engine message
       await tester.binding.handleSystemMessage(<String, dynamic>{
         "type": "fontsChange",
       });
-      expect(sizes.length, 0);
+      expect(sizes, hasLength(0));
     });
   });
 

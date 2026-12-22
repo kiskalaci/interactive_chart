@@ -209,7 +209,7 @@ class LineLayer<T> extends ChartLayer<T> {
       }
       final point = Offset(ctx.xOf(i), ctx.yOf(v));
       if (inRun) {
-        runs.last.add(point);
+        runs.lastOrNull?.add(point);
       } else {
         runs.add([point]);
         inRun = true;
@@ -262,7 +262,7 @@ class LineLayer<T> extends ChartLayer<T> {
       for (final i in picked) {
         final point = Offset(ctx.xOf(i), ctx.yOf(valueOf(data[i])));
         if (inRun) {
-          runs.last.add(point);
+          runs.lastOrNull?.add(point);
         } else {
           runs.add([point]);
           inRun = true;
@@ -293,8 +293,11 @@ class LineLayer<T> extends ChartLayer<T> {
       }
       if (!any) {
         any = true;
-        first = low = high = i;
-        lowV = highV = v;
+        first = i;
+        low = i;
+        high = i;
+        lowV = v;
+        highV = v;
       } else {
         if (v < lowV) {
           low = i;
@@ -363,7 +366,7 @@ class _AreaFillPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // Keeps the gradient well defined when the line sits on the bottom edge.
     final bottom = math.max(size.height, top + 1);
-    final paint = Paint()
+    final fill = Paint()
       ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, bottom), [
         color.withValues(alpha: topOpacity),
         color.withValues(alpha: bottomOpacity),
@@ -379,7 +382,7 @@ class _AreaFillPainter extends CustomPainter {
       path
         ..lineTo(run.last.dx, bottom)
         ..close();
-      canvas.drawPath(path, paint);
+      canvas.drawPath(path, fill);
     }
   }
 
@@ -389,7 +392,7 @@ class _AreaFillPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_AreaFillPainter old) =>
-      old.runs != runs ||
+      !identical(old.runs, runs) ||
       old.top != top ||
       old.color != color ||
       old.topOpacity != topOpacity ||

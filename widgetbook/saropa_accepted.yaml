@@ -1,0 +1,9 @@
+# Reviewed saropa_lints findings: one entry per rule + file, with a reason.
+# Listed findings are hidden from the Problems panel and exports.
+# Check for stale or invalid entries: dart run saropa_lints scan --check-accepted
+version: 1
+accepted:
+  - rule: require_ios_accessibility_large_text
+    file: "lib/widgets/events_widgetbook.dart"
+    kind: accepted
+    reason: "Ignored"

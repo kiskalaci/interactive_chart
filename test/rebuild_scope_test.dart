@@ -1,6 +1,7 @@
 // Test plan section 15: TC-PERF-04 (R-PERF-4). Moving the crosshair must not
 // rebuild or repaint the layers that do not draw it, while pans, zooms and
 // data changes still rebuild everything. See docs/poc_notes.md.
+// ignore_for_file: saropa_lints/prefer_setup_teardown -- setup needs tester
 import "package:flutter/gestures.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
