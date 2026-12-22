@@ -23,7 +23,7 @@ void main() {
 
   List<Bar> series(int count) => generateBars(count);
 
-  /// 60-ish visible candles, a volume histogram, three lines, grid, crosshair:
+  /// 60-ish visible candles, a volume histogram, three lines, grid, crosshair and both axes:
   /// the TC-PERF-01 setup.
   Widget chart(
     List<Bar> data, {
@@ -40,6 +40,8 @@ void main() {
           timeOf: (c) => c.time,
           initialSlotExtent: slotExtent,
           minSlotExtent: minSlotExtent,
+          valueAxis: const ValueAxisConfig(),
+          timeAxis: const TimeAxisConfig(),
           layers: [
             const GridLayer<Bar>(),
             HistogramLayer<Bar>(heightFraction: 0.1, valueOf: (c) => c.volume),
