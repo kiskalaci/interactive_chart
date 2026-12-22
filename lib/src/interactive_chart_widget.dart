@@ -138,25 +138,49 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// unchanged.
   bool _wasAutoscaling = true;
 
+  // The tick marks are cached on two levels (see [_maybeRebuildTimeTicks]):
+  // the marks themselves are selected again only when one of these three
+  // values changes, and the time-tick source they are selected from (below)
+  // only when the data or the projected count changes.
+
+  /// The zoom bucket (see [_quantizeSlotExtent]) the marks were selected for.
   double? _lastTickSlotExtentBucket;
+
+  /// The data length the marks were selected for.
   int _lastTickSlotCount = -1;
+
+  /// The projected-slot count the marks were selected for.
   int _lastTickProjectedCount = -1;
 
-  /// What the time ticks are selected from. They depend on the data, not on
-  /// the zoom, so a zoom step selects marks again from them instead of
-  /// mapping the whole series through `timeOf` and weighing it each time.
-  ///
-  /// [_tickReal] and [_tickRealWeights] are the times of the data and their
-  /// weights. A series that only gained bars at its end (a live feed) extends
-  /// them with the new ones; any other change starts them over. [_tickTimes]
-  /// adds the projected times, and [_tickCandidates] (see [TickCandidates])
-  /// groups the weights of all of them.
+  // What the marks are selected from, the "time-tick source". It depends on
+  // the data and the projected count, not on the zoom, so a zoom step selects
+  // marks again from it instead of mapping the whole series through `timeOf`
+  // and weighing it each time. [_refreshTickSource] keeps it current, and
+  // reuses as much of it as the new data allows.
+
+  /// `timeOf` of every datum, in order. Owned by the chart and extended in
+  /// place when bars are appended, so it is never shared with the caller.
   List<DateTime>? _tickReal;
-  List<TickMarkWeight>? _tickRealWeights;
+
+  /// The weight of every slot of [_tickReal], kept in step with it.
+  late List<TickMarkWeight> _tickRealWeights;
+
+  /// [_tickReal] followed by the projected times (R-TIME-9/24): everything a
+  /// mark can sit on. A new list on every refresh, because the projected
+  /// part changes with the last real time.
   List<DateTime>? _tickTimes;
+
+  /// The weights of all of [_tickTimes], grouped for selection.
   TickCandidates? _tickCandidates;
+
+  /// How many of [_tickTimes] are real data, as opposed to projected.
   int _tickRealCount = 0;
+
+  /// The data list the source was built from. An identical list of the same
+  /// length is taken to hold the same times; see [_refreshTickSource].
   List<T>? _tickSource;
+
+  /// The projected-slot count the source was built with.
   int _tickSourceProjected = -1;
 
   double? _gestureStartSlotExtent;
@@ -404,6 +428,15 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     return (log2 * stepsPerDoubling).round() / stepsPerDoubling;
   }
 
+  /// Selects the time marks (R-TIME-7) for the current zoom, if anything they
+  /// depend on changed since they were last selected: the zoom bucket, the
+  /// data length or the projected-slot count. Panning and value-axis changes
+  /// leave them alone.
+  ///
+  /// When the data changed, the time-tick source is brought up to date first
+  /// ([_refreshTickSource]), and only then are the marks selected again. A
+  /// pure zoom therefore costs one selection pass and no `timeOf` calls, and a
+  /// bar appended by a live feed maps only that bar.
   void _maybeRebuildTimeTicks() {
     if (widget.data.isEmpty) {
       _ctx.timeTicks = const [];
@@ -439,18 +472,35 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     );
   }
 
-  /// Brings [_tickTimes] and [_tickCandidates] up to date with [data]
-  /// (see [_tickReal]): unchanged series are reused, a series that gained
-  /// bars at the end maps only those, anything else is mapped again.
+  /// Brings the time-tick source ([_tickTimes] and [_tickCandidates]) up to
+  /// date with [data] and [projectedCount], doing as little as the change
+  /// allows:
+  ///
+  /// - the same list of the same length (only the projected count changed):
+  ///   the real times and weights are reused as they are;
+  /// - the old series with bars added at its end: only the new bars are
+  ///   mapped through `timeOf` and weighed;
+  /// - anything else (a new list of the same length, a prepend, a shorter or
+  ///   different series): every bar is mapped and weighed again.
+  ///
+  /// The projected times, their weights and the candidate grouping are always
+  /// recomputed, since they depend on the end of the series.
+  ///
+  /// "Same series" and "appended" are judged without scanning the data. A list
+  /// is the same series when it is the very same instance and length. It is
+  /// an append when its first bar and the last bar already known have the
+  /// times they had, and it is longer. An edit that changes neither of those
+  /// two times, inside a list that stays the same instance or that grows,
+  /// goes unnoticed, as it did before this cache existed (ticks were only
+  /// rebuilt on a length or zoom change); a caller that rewrites times in the
+  /// middle of a series should pass a series of a different length or start.
   void _refreshTickSource(List<T> data, int projectedCount) {
     final known = _tickReal;
     final sameSeries =
         known != null &&
         identical(_tickSource, data) &&
         known.length == data.length;
-    // Appended: the same first and last-known bars, and more after them. Two
-    // lookups decide it, not a scan, so an edit in the middle that keeps those
-    // two would go unnoticed; the series is only ever extended at the end.
+    // Appended: the same first and last-known bars, and more after them.
     final appended =
         known != null &&
         known.isNotEmpty &&
@@ -466,7 +516,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       _tickRealWeights = [];
     }
     final real = _tickReal!;
-    final realWeights = _tickRealWeights!;
+    final realWeights = _tickRealWeights;
     extendTickWeights(realWeights, real);
 
     final times = [...real, ...projectTimes(real, projectedCount)];
