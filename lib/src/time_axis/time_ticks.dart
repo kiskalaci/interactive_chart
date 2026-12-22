@@ -92,110 +92,67 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
   return "$hh:$mm:$ss";
 }
 
-/// The weight of a slot at [time] that follows a slot at [previous] (null for
-/// the first slot): the boundary it crosses from its predecessor, and the
-/// maximum for the first datum (R-TIME-2).
-TickMarkWeight _slotWeight(DateTime? previous, DateTime time) =>
-    previous == null
-    // R-TIME-2: first datum opens with maximum context.
-    ? TickMarkWeight.year
-    : timeWeight(previous, time);
+/// Appends to [weights] the weight of every slot of [times] that has none yet
+/// (`weights.length` is how many already do, and must not exceed
+/// `times.length`): the boundary a slot crosses from its predecessor, and the
+/// maximum for the first (R-TIME-2). A series that only grows at the end keeps
+/// the weights it had, so a caller extends them instead of weighing it all.
+void extendTickWeights(List<TickMarkWeight> weights, List<DateTime> times) {
+  for (var i = weights.length; i < times.length; i++) {
+    weights.add(
+      i == 0
+          // R-TIME-2: first datum opens with maximum context.
+          ? TickMarkWeight.year
+          : timeWeight(times[i - 1], times[i]),
+    );
+  }
+}
 
 /// What tick selection needs from a series of times, and that does not
-/// change with the zoom: the time and weight of every slot, and the slots
-/// grouped by weight (heaviest first, in index order within a weight). A
-/// caller that selects marks again for a new zoom keeps one of these and
-/// passes it to [buildTickMarks], which then only runs the greedy pass.
-///
-/// The slots are the real data followed by the projected times (R-TIME-9/24),
-/// kept apart because they change differently. A series that gains bars at
-/// its end is extended with [appendReal], which maps and weighs only the new
-/// bars and adds their indices to the groups, so the cost does not grow with
-/// the length of the series. The projected part hangs off the last real time
-/// and is replaced as a whole with [setProjected].
+/// change with the zoom: every slot's weight, and the slots grouped by weight,
+/// heaviest first and in index order within a weight. A caller that selects
+/// marks again for a new zoom computes it once and passes it to
+/// [buildTickMarks], which then only runs the greedy pass.
 class TickCandidates {
-  /// Candidates for [times] as the real data (no projected slots yet).
-  TickCandidates(List<DateTime> times)
-    : _real = [],
-      _projected = const [],
-      _realWeights = [],
-      _projectedWeights = const [],
-      _realTiers = _newTiers(),
-      _projectedTiers = _newTiers() {
-    appendReal(times);
+  TickCandidates._(this.weights, this.tiers);
+
+  /// The candidates of [times].
+  factory TickCandidates.of(List<DateTime> times) {
+    final weights = <TickMarkWeight>[];
+    extendTickWeights(weights, times);
+    return TickCandidates.fromWeights(weights);
   }
 
-  /// Candidates for [times], of which the first [realCount] are real data and
-  /// the rest projected. All of them are real if [realCount] is null.
-  factory TickCandidates.of(List<DateTime> times, {int? realCount}) {
-    final real = (realCount ?? times.length).clamp(0, times.length);
-    return TickCandidates(times.sublist(0, real))
-      ..setProjected(times.sublist(real));
-  }
-
-  /// Indexed by a weight's `index`, one growable list of slot indices each.
-  static List<List<int>> _newTiers() => [
-    for (var i = 0; i < TickMarkWeight.values.length; i++) <int>[],
-  ];
-
-  /// The weights from heaviest to lightest, the order candidates are tried.
-  static final List<TickMarkWeight> _heaviestFirst = [...TickMarkWeight.values]
-    ..sort((a, b) => b.compareTo(a));
-
-  final List<DateTime> _real;
-  final List<TickMarkWeight> _realWeights;
-  final List<List<int>> _realTiers;
-  List<DateTime> _projected;
-  List<TickMarkWeight> _projectedWeights;
-  final List<List<int>> _projectedTiers;
-
-  /// The times of the real data, in order. Owned by this object; do not
-  /// change it.
-  List<DateTime> get real => _real;
-
-  /// How many slots are real data; the projected ones follow them.
-  int get realCount => _real.length;
-
-  /// How many slots there are: real, then projected.
-  int get length => _real.length + _projected.length;
-
-  DateTime timeAt(int i) =>
-      i < _real.length ? _real[i] : _projected[i - _real.length];
-
-  TickMarkWeight weightAt(int i) =>
-      i < _real.length ? _realWeights[i] : _projectedWeights[i - _real.length];
-
-  /// Adds [times] after the real data, which must come later than the last
-  /// real time. The projected slots, which followed the old last time, are no
-  /// longer valid: call [setProjected] again.
-  void appendReal(List<DateTime> times) {
-    for (final t in times) {
-      final i = _real.length;
-      final w = _slotWeight(i == 0 ? null : _real[i - 1], t);
-      _real.add(t);
-      _realWeights.add(w);
-      _realTiers[w.index].add(i);
+  /// The candidates of a series with these [weights]. Only integers are
+  /// touched, so it is cheap next to weighing the times.
+  factory TickCandidates.fromWeights(List<TickMarkWeight> weights) {
+    // Grouping by weight gives the heaviest-first, index-order candidate
+    // sequence in one pass, with no sort. Counted first so each group is one
+    // exactly sized list.
+    final counts = List<int>.filled(TickMarkWeight.values.length, 0);
+    for (final w in weights) {
+      counts[w.index]++;
     }
+    final order = [
+      for (final w in TickMarkWeight.values)
+        if (counts[w.index] > 0) w,
+    ]..sort((a, b) => b.compareTo(a));
+    final groups = List<Int32List?>.filled(counts.length, null);
+    for (final w in order) {
+      groups[w.index] = Int32List(counts[w.index]);
+    }
+    final filled = List<int>.filled(counts.length, 0);
+    for (var i = 0; i < weights.length; i++) {
+      final k = weights[i].index;
+      groups[k]![filled[k]++] = i;
+    }
+    return TickCandidates._(weights, [for (final w in order) groups[w.index]!]);
   }
 
-  /// Replaces the projected slots, which follow the last real time.
-  void setProjected(List<DateTime> times) {
-    for (final tier in _projectedTiers) {
-      tier.clear();
-    }
-    _projected = times;
-    final first = _real.length;
-    _projectedWeights = [
-      for (var k = 0; k < times.length; k++)
-        _slotWeight(
-          k == 0 ? (_real.isEmpty ? null : _real.last) : times[k - 1],
-          times[k],
-        ),
-    ];
-    for (var k = 0; k < times.length; k++) {
-      _projectedTiers[_projectedWeights[k].index].add(first + k);
-    }
-  }
+  final List<TickMarkWeight> weights;
+
+  /// Slot indices by weight, heaviest first.
+  final List<Int32List> tiers;
 }
 
 /// Greedy descending-weight tick selection (R-TIME-7). Runs over the whole
@@ -206,30 +163,28 @@ class TickCandidates {
 /// constant here rather than measured against the surviving levels' actual
 /// label widths.
 ///
-/// A caller that selects again for a changed zoom keeps a [TickCandidates]
-/// and passes it as [candidates]; [times] and [realCount] are then not read.
-/// Without it they are turned into one.
+/// [candidates] are `TickCandidates.of(times)`; leave them out to have them
+/// computed.
 List<TickMark> buildTickMarks({
+  required List<DateTime> times,
+  required int realCount,
   required double slotExtent,
-  List<DateTime> times = const [],
-  int realCount = 0,
   double minLabelSpacingPx = 56,
   TickCandidates? candidates,
 }) {
-  candidates ??= TickCandidates.of(times, realCount: realCount);
-  final n = candidates.length;
+  final n = times.length;
   if (n == 0) {
     return const [];
   }
+  candidates ??= TickCandidates.of(times);
+  final weights = candidates.weights;
 
   final minIndexGap = math.max(1, (minLabelSpacingPx / slotExtent).ceil());
 
   // Candidates go heaviest first, and equal weights in index order, so the
   // earlier slot wins a tie. That keeps which of two equal-weight neighbours
   // gets the label from flipping when data is appended or the zoom changes,
-  // and lets the first datum (R-TIME-2) win a tie. The real slots of a weight
-  // all come before its projected ones, so each weight is already in order.
-  //
+  // and lets the first datum (R-TIME-2) win a tie.
   // A candidate is accepted unless an accepted mark is closer than
   // minIndexGap. Accepted marks are at least that far apart, so each bucket
   // of minIndexGap slots holds at most one, and any mark too close to slot i
@@ -248,29 +203,23 @@ List<TickMark> buildTickMarks({
   }
 
   final accepted = <int>[];
-  void tryAll(List<int> slots) {
-    for (final i in slots) {
+  for (final tier in candidates.tiers) {
+    for (final i in tier) {
       if (clear(i)) {
         accepted.add(i);
         buckets[i ~/ minIndexGap] = i;
       }
     }
   }
-
-  for (final w in TickCandidates._heaviestFirst) {
-    tryAll(candidates._realTiers[w.index]);
-    tryAll(candidates._projectedTiers[w.index]);
-  }
   accepted.sort();
 
-  final realSlots = candidates.realCount;
   return [
     for (final i in accepted)
       TickMark(
         index: i,
-        time: candidates.timeAt(i),
-        weight: candidates.weightAt(i),
-        projected: i >= realSlots,
+        time: times[i],
+        weight: weights[i],
+        projected: i >= realCount,
       ),
   ];
 }

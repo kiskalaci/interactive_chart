@@ -149,7 +149,10 @@ void main() {
     });
 
     test("no data yields no marks", () {
-      expect(buildTickMarks(slotExtent: 8), isEmpty);
+      expect(
+        buildTickMarks(times: const [], realCount: 0, slotExtent: 8),
+        isEmpty,
+      );
     });
   });
 

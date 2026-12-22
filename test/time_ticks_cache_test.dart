@@ -54,32 +54,12 @@ void main() {
         times: times,
         realCount: 2900,
         slotExtent: extent,
-        candidates: TickCandidates.of(times, realCount: 2900),
+        candidates: TickCandidates.of(times),
       );
       expect(
         [for (final m in b) (m.index, m.weight, m.projected)],
         [for (final m in a) (m.index, m.weight, m.projected)],
       );
-    }
-  });
-
-  test("candidates extended bar by bar equal candidates built at once", () {
-    final all = [for (var i = 0; i < 2500; i++) minuteTime(i * 3 + 900)];
-    final grown = TickCandidates(all.sublist(0, 800))
-      ..setProjected(projectTimes(all.sublist(0, 800), 64));
-    for (var end = 801; end <= all.length; end += 37) {
-      grown
-        ..appendReal(all.sublist(grown.realCount, end))
-        ..setProjected(projectTimes(grown.real, 64));
-      final whole = TickCandidates(all.sublist(0, end))
-        ..setProjected(projectTimes(all.sublist(0, end), 64));
-      for (final extent in [0.5, 4.0, 25.0]) {
-        List<(int, Object, bool, DateTime)> marks(TickCandidates c) => [
-          for (final m in buildTickMarks(slotExtent: extent, candidates: c))
-            (m.index, m.weight, m.projected, m.time),
-        ];
-        expect(marks(grown), marks(whole), reason: "end=$end extent=$extent");
-      }
     }
   });
 

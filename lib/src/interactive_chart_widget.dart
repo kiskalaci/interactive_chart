@@ -13,6 +13,7 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -157,10 +158,23 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   // and weighing it each time. [_refreshTickSource] keeps it current, and
   // reuses as much of it as the new data allows.
 
-  /// The times and weights of every slot (the data, then the projected
-  /// times), grouped for selection. Owned by the chart and extended in place
-  /// when bars are appended, so it is never shared with the caller.
+  /// `timeOf` of every datum, in order. Owned by the chart and extended in
+  /// place when bars are appended, so it is never shared with the caller.
+  List<DateTime>? _tickReal;
+
+  /// The weight of every slot of [_tickReal], kept in step with it.
+  late List<TickMarkWeight> _tickRealWeights;
+
+  /// [_tickReal] followed by the projected times (R-TIME-9/24): everything a
+  /// mark can sit on. A new list on every refresh, because the projected
+  /// part changes with the last real time.
+  List<DateTime>? _tickTimes;
+
+  /// The weights of all of [_tickTimes], grouped for selection.
   TickCandidates? _tickCandidates;
+
+  /// How many of [_tickTimes] are real data, as opposed to projected.
+  int _tickRealCount = 0;
 
   /// The data list the source was built from. An identical list of the same
   /// length is taken to hold the same times; see [_refreshTickSource].
@@ -444,31 +458,33 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _lastTickProjectedCount = projectedCount;
 
     final data = widget.data;
-    if (_tickCandidates == null ||
+    if (_tickTimes == null ||
         !identical(_tickSource, data) ||
-        _tickCandidates!.realCount != data.length ||
+        _tickRealCount != data.length ||
         _tickSourceProjected != projectedCount) {
       _refreshTickSource(data, projectedCount);
     }
     _ctx.timeTicks = buildTickMarks(
+      times: _tickTimes!,
+      realCount: _tickRealCount,
       slotExtent: _ctx.slotExtent,
       candidates: _tickCandidates,
     );
   }
 
-  /// Brings the time-tick source ([_tickCandidates]) up to date with [data]
-  /// and [projectedCount], doing as little as the change allows:
+  /// Brings the time-tick source ([_tickTimes] and [_tickCandidates]) up to
+  /// date with [data] and [projectedCount], doing as little as the change
+  /// allows:
   ///
   /// - the same list of the same length (only the projected count changed):
-  ///   the real times and their weights are reused as they are;
+  ///   the real times and weights are reused as they are;
   /// - the old series with bars added at its end: only the new bars are
-  ///   mapped through `timeOf` and weighed, so the cost does not grow with
-  ///   the length of the series;
+  ///   mapped through `timeOf` and weighed;
   /// - anything else (a new list of the same length, a prepend, a shorter or
   ///   different series): every bar is mapped and weighed again.
   ///
-  /// The projected times are always replaced, since they follow the last
-  /// real time.
+  /// The projected times, their weights and the candidate grouping are always
+  /// recomputed, since they depend on the end of the series.
   ///
   /// "Same series" and "appended" are judged without scanning the data. A list
   /// is the same series when it is the very same instance and length. It is
@@ -479,8 +495,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// rebuilt on a length or zoom change); a caller that rewrites times in the
   /// middle of a series should pass a series of a different length or start.
   void _refreshTickSource(List<T> data, int projectedCount) {
-    var candidates = _tickCandidates;
-    final known = candidates?.real;
+    final known = _tickReal;
     final sameSeries =
         known != null &&
         identical(_tickSource, data) &&
@@ -493,14 +508,23 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         widget.timeOf(data.first) == known.first &&
         widget.timeOf(data[known.length - 1]) == known.last;
     if (appended) {
-      candidates!.appendReal([
-        for (var i = known.length; i < data.length; i++) widget.timeOf(data[i]),
-      ]);
+      for (var i = known.length; i < data.length; i++) {
+        known.add(widget.timeOf(data[i]));
+      }
     } else if (!sameSeries) {
-      candidates = TickCandidates([for (final d in data) widget.timeOf(d)]);
+      _tickReal = [for (final d in data) widget.timeOf(d)];
+      _tickRealWeights = [];
     }
-    candidates!.setProjected(projectTimes(candidates.real, projectedCount));
-    _tickCandidates = candidates;
+    final real = _tickReal!;
+    final realWeights = _tickRealWeights;
+    extendTickWeights(realWeights, real);
+
+    final times = [...real, ...projectTimes(real, projectedCount)];
+    final weights = List.of(realWeights);
+    extendTickWeights(weights, times);
+    _tickTimes = times;
+    _tickCandidates = TickCandidates.fromWeights(weights);
+    _tickRealCount = real.length;
     _tickSource = data;
     _tickSourceProjected = projectedCount;
   }
