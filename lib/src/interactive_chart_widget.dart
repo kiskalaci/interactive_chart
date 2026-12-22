@@ -13,6 +13,7 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -140,6 +141,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   double? _lastTickSlotExtentBucket;
   int _lastTickSlotCount = -1;
   int _lastTickProjectedCount = -1;
+
+  /// What the time ticks are selected from: the real and projected times and
+  /// their weights. They depend on the data, not on the zoom, so a zoom step
+  /// selects marks again from them instead of mapping the whole series
+  /// through `timeOf` and weighing it each time.
+  List<DateTime>? _tickTimes;
+  List<TickMarkWeight>? _tickWeights;
+  int _tickRealCount = 0;
+  List<T>? _tickSource;
+  int _tickSourceProjected = -1;
 
   double? _gestureStartSlotExtent;
   double? _gestureStartContentPixelAtFocal;
@@ -406,12 +417,23 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _lastTickSlotCount = widget.data.length;
     _lastTickProjectedCount = projectedCount;
 
-    final realTimes = [for (final d in widget.data) widget.timeOf(d)];
-    final projected = projectTimes(realTimes, projectedCount);
+    final data = widget.data;
+    if (_tickTimes == null ||
+        !identical(_tickSource, data) ||
+        _tickRealCount != data.length ||
+        _tickSourceProjected != projectedCount) {
+      final realTimes = [for (final d in data) widget.timeOf(d)];
+      _tickTimes = [...realTimes, ...projectTimes(realTimes, projectedCount)];
+      _tickWeights = tickWeights(_tickTimes!);
+      _tickRealCount = realTimes.length;
+      _tickSource = data;
+      _tickSourceProjected = projectedCount;
+    }
     _ctx.timeTicks = buildTickMarks(
-      times: [...realTimes, ...projected],
-      realCount: realTimes.length,
+      times: _tickTimes!,
+      realCount: _tickRealCount,
       slotExtent: _ctx.slotExtent,
+      weights: _tickWeights,
     );
   }
 

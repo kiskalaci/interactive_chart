@@ -92,6 +92,26 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
   return "$hh:$mm:$ss";
 }
 
+/// The weight of every slot of [times]: the boundary it crosses from its
+/// predecessor, and the maximum for the first (R-TIME-2). It depends only on
+/// the times, not on the zoom, so a caller that selects marks again for a new
+/// zoom can compute it once and pass it to [buildTickMarks].
+List<TickMarkWeight> tickWeights(List<DateTime> times) {
+  final weights = List<TickMarkWeight>.filled(
+    times.length,
+    TickMarkWeight.second,
+  );
+  if (times.isEmpty) {
+    return weights;
+  }
+  weights[0] =
+      TickMarkWeight.year; // R-TIME-2: first datum opens with maximum context.
+  for (var i = 1; i < times.length; i++) {
+    weights[i] = timeWeight(times[i - 1], times[i]);
+  }
+  return weights;
+}
+
 /// Greedy descending-weight tick selection (R-TIME-7). Runs over the whole
 /// supplied [times] (real + projected, R-TIME-9/24) so panning at fixed zoom
 /// never changes which marks exist.
@@ -99,22 +119,21 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
 /// POC simplification of R-TIME-8: `minLabelSpacingPx` is a configured
 /// constant here rather than measured against the surviving levels' actual
 /// label widths.
+///
+/// [weights] are the result of [tickWeights] for the same [times]; leave them
+/// out to have them computed.
 List<TickMark> buildTickMarks({
   required List<DateTime> times,
   required int realCount,
   required double slotExtent,
   double minLabelSpacingPx = 56,
+  List<TickMarkWeight>? weights,
 }) {
   final n = times.length;
   if (n == 0) {
     return const [];
   }
-  final weights = List<TickMarkWeight>.filled(n, TickMarkWeight.second);
-  weights[0] =
-      TickMarkWeight.year; // R-TIME-2: first datum opens with maximum context.
-  for (var i = 1; i < n; i++) {
-    weights[i] = timeWeight(times[i - 1], times[i]);
-  }
+  weights ??= tickWeights(times);
 
   final minIndexGap = math.max(1, (minLabelSpacingPx / slotExtent).ceil());
 
