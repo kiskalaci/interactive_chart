@@ -21,7 +21,11 @@ class ContextProbe<T> extends ChartLayer<T> {
   final void Function(InteractiveChartContext ctx) _onContext;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     _onContext(ctx);
     return const SizedBox.shrink();
   }

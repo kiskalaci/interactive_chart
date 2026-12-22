@@ -57,7 +57,11 @@ class _ScanCounter extends ChartLayer<int> {
   int scanned = 0;
 
   @override
-  ValueRange? extentFor(List<int> data, int start, int end) {
+  ValueRange? extentFor({
+    required List<int> data,
+    required int start,
+    required int end,
+  }) {
     double? lo, hi;
     for (var i = start; i < end; i++) {
       scanned++;
@@ -69,8 +73,11 @@ class _ScanCounter extends ChartLayer<int> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) =>
-      const SizedBox.shrink();
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) => const SizedBox.shrink();
 }
 
 void main() {

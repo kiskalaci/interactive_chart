@@ -57,7 +57,11 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final value = _latestValue(data);
     if (value == null) {
       return const SizedBox.shrink();
@@ -82,11 +86,11 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  Widget? buildValueAxisOverlay(
-    Size size,
-    InteractiveChartContext ctx,
-    List<T> data,
-  ) {
+  Widget? buildValueAxisOverlay({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final value = _latestValue(data);
     if (value == null) {
       return null;
@@ -109,17 +113,21 @@ class PriceTagLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  double measureValueAxisOverlayWidth(
-    InteractiveChartContext ctx,
-    List<T> data,
-    TextScaler textScaler,
-  ) {
+  double measureValueAxisOverlayWidth({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required TextScaler textScaler,
+  }) {
     final value = _latestValue(data);
     if (value == null) {
       return 0;
     }
     final width = LabelSizes.instance
-        .of(truncateToDecimals(value, precision), textStyle, textScaler)
+        .of(
+          text: truncateToDecimals(value, precision),
+          style: textStyle,
+          textScaler: textScaler,
+        )
         .width;
     return width + _tagPadding.horizontal;
   }

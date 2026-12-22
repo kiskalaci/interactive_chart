@@ -27,7 +27,11 @@ class _CountingLayer extends ChartLayer<int> {
   bool get dependsOnHighlight => highlight;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<int> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<int> data,
+  }) {
     builds++;
     lastSeenHighlight = ctx.highlightedIndex;
     return CustomPaint(size: size, painter: _CountingPainter(this));

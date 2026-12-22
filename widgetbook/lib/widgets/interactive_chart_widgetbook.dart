@@ -372,6 +372,28 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
     return "Pan left to load history ($_pagesLoaded page(s) loaded)";
   }
 
+  ChartLayer<Candle> _seriesLayer(ColorPalette colors) {
+    switch (_series) {
+      case _SeriesType.candles:
+        return CandleLayer<Candle>(
+          openOf: (c) => c.open,
+          highOf: (c) => c.high,
+          lowOf: (c) => c.low,
+          closeOf: (c) => c.close,
+          upColor: colors.green,
+          downColor: colors.red,
+        );
+      case _SeriesType.line:
+        return LineLayer<Candle>(
+          valueOf: (c) => c.close,
+          color: colors.blue,
+          fill: true,
+          latestPointBuilder: (context, candle, index) =>
+              PulsingDot(color: colors.blue),
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = ColorPalette.of(context);
@@ -415,6 +437,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                 ),
               ),
               Row(
+                spacing: 4,
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ExcludeSemantics(
@@ -424,7 +447,6 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                       color: _subscribed ? colors.green : colors.red,
                     ),
                   ),
-                  const SizedBox(width: 4),
                   Text(_subscribed ? "Live" : "Paused", softWrap: true),
                 ],
               ),
@@ -482,23 +504,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                           valueOf: (c) => c.volume,
                           color: colors.blue.withValues(alpha: 0.4),
                         ),
-                      switch (_series) {
-                        _SeriesType.candles => CandleLayer<Candle>(
-                          openOf: (c) => c.open,
-                          highOf: (c) => c.high,
-                          lowOf: (c) => c.low,
-                          closeOf: (c) => c.close,
-                          upColor: colors.green,
-                          downColor: colors.red,
-                        ),
-                        _SeriesType.line => LineLayer<Candle>(
-                          valueOf: (c) => c.close,
-                          color: colors.blue,
-                          fill: true,
-                          latestPointBuilder: (context, candle, index) =>
-                              PulsingDot(color: colors.blue),
-                        ),
-                      },
+                      _seriesLayer(colors),
                       if (widget.showMovingAverage)
                         LineLayer<Candle>(
                           valueOf: (c) => c.ma20,

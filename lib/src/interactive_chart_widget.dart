@@ -333,7 +333,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
         double? lo, hi;
         for (final layer in widget.layers) {
-          final r = _extentOf(layer, s, e);
+          final r = _extentOf(layer: layer, start: s, end: e);
           if (r == null) {
             continue;
           }
@@ -356,16 +356,22 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// [layer]'s extent over `[start, end)`. A very wide range (zoomed out
   /// well past a pixel per slot) is combined from cached per-block extents,
   /// so a pan does not rescan every visible datum.
-  ValueRange? _extentOf(ChartLayer<T> layer, int start, int end) {
+  ValueRange? _extentOf({
+    required ChartLayer<T> layer,
+    required int start,
+    required int end,
+  }) {
     if (end - start <= _blockedExtentThreshold) {
-      return layer.extentFor(widget.data, start, end);
+      return layer.extentFor(data: widget.data, start: start, end: end);
     }
     final data = widget.data;
     return _ctx
-        .cached((
-          layer,
-          #extent,
-        ), () => BlockExtents((a, b) => layer.extentFor(data, a, b)))
+        .cached(
+          (layer, #extent),
+          () => BlockExtents(
+            (a, b) => layer.extentFor(data: data, start: a, end: b),
+          ),
+        )
         .over(start, end);
   }
 
@@ -421,7 +427,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     for (final layer in widget.layers) {
       measured = math.max(
         measured,
-        layer.measureValueAxisOverlayWidth(_ctx, widget.data, _textScaler),
+        layer.measureValueAxisOverlayWidth(
+          ctx: _ctx,
+          data: widget.data,
+          textScaler: _textScaler,
+        ),
       );
     }
     if (measured > _valueAxisWidth) {
@@ -841,9 +851,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
                     ),
                     for (final layer in widget.layers)
                       if (layer.buildValueAxisOverlay(
-                            Size(_valueAxisWidth, viewportHeight),
-                            _ctx,
-                            widget.data,
+                            size: Size(_valueAxisWidth, viewportHeight),
+                            ctx: _ctx,
+                            data: widget.data,
                           )
                           case final overlay?)
                         Positioned.fill(child: overlay),
@@ -906,9 +916,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     child: layer.dependsOnHighlight
         ? ListenableBuilder(
             listenable: _ctx.highlightChanges,
-            builder: (context, _) => layer.build(size, _ctx, widget.data),
+            builder: (context, _) =>
+                layer.build(size: size, ctx: _ctx, data: widget.data),
           )
-        : layer.build(size, _ctx, widget.data),
+        : layer.build(size: size, ctx: _ctx, data: widget.data),
   );
 
   Widget _buildLayers(double width, double height) {

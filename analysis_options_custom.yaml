@@ -12,20 +12,27 @@ max_issues: 500
 output: both
 log_level: info # off | error | warning | info | debug
 # rate_prompt: false # hides the rating request printed after CLI runs
-# lane: light # full | light (default when absent: light)
+lane: full # full | light (default when absent: light)
 # shed_rules: false # true disables low-severity rules under memory pressure
 # max_rss_mb: 4096 # hard memory cap (MB) for live analysis; 0 = off; default adapts to RAM
 
 # Disable platforms your project doesn't target.
-platforms:
-  ios: true
-  android: true
-  macos: false
-  web: false
-  windows: false
-  linux: false
-
-# ─────────────────────────────────────────────────────────────────────────────
+rule_packs:
+  enabled:
+    - animation
+    - architecture
+    - async_concurrency
+    - build_context
+    - class_design
+    - code_quality
+    - documentation
+    - error_handling
+    - layout
+    - leak_prevention
+    - naming
+    - performance
+    - testing
+    - widgets
 # RULE OVERRIDES
 # ─────────────────────────────────────────────────────────────────────────────
 # FORMAT: rule_name: true/false
@@ -42,3 +49,23 @@ prefer_cursor_for_buttons: false
 require_focus_indicator: false
 avoid_skipped_tests: false
 avoid_hover_only: false
+prefer_snake_case_files: true
+prefer_immediate_return: true
+prefer_for_in: true
+prefer_arrow_functions: true
+prefer_all_named_parameters: true
+avoid_parameter_reassignment: true
+prefer_inline_callbacks: false
+prefer_getter_over_method: false
+prefer_todo_format: true
+prefer_period_after_doc: true
+prefer_one_widget_per_file: true
+prefer_spacing_over_sizedbox: true
+prefer_trailing_comma: true
+prefer_double_quotes_with_fix: true
+prefer_early_return: true
+prefer_cascade_over_chained: true
+prefer_dot_shorthand: true
+prefer_exhaustive_enums: true
+prefer_switch_statement: true
+prefer_wheretype_over_where_is: true

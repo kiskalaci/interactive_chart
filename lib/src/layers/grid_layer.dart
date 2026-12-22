@@ -12,7 +12,11 @@ class GridLayer<T> extends ChartLayer<T> {
   final Color color;
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final lines = <Widget>[
       for (final v in ctx.valueTicks)
         Positioned(

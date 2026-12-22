@@ -83,11 +83,19 @@ class LineLayer<T> extends ChartLayer<T> {
   latestPointBuilder;
 
   @override
-  ValueRange? extentFor(List<T> data, int start, int end) =>
-      contributesToExtent ? _rangeOf(data, start, end) : null;
+  ValueRange? extentFor({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) =>
+      contributesToExtent ? _rangeOf(data: data, start: start, end: end) : null;
 
   /// The lowest and highest finite value in `[start, end)`.
-  ValueRange? _rangeOf(List<T> data, int start, int end) {
+  ValueRange? _rangeOf({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
     double? lo, hi;
     for (var i = start; i < end; i++) {
       final v = valueOf(data[i]);
@@ -101,11 +109,17 @@ class LineLayer<T> extends ChartLayer<T> {
   }
 
   @override
-  Widget build(Size size, InteractiveChartContext ctx, List<T> data) {
+  Widget build({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final interactive = onPointTap != null || onPointHover != null;
     // The fill's gradient starts at the highest point in view, so a pan
     // that moves it repaints the fill.
-    final fillTop = fill ? _highestVisibleY(size, ctx, data) : null;
+    final fillTop = fill
+        ? _highestVisibleY(size: size, ctx: ctx, data: data)
+        : null;
     final marker = _latestPointMarker(ctx, data);
 
     final line = BufferedLayer<_Line>(
@@ -120,8 +134,20 @@ class LineLayer<T> extends ChartLayer<T> {
         fillTop,
       ),
       compute: (start, end) => ctx.slotExtent < 1
-          ? _columnLine(ctx, data, start, end, withTargets: interactive)
-          : _line(ctx, data, start, end, withTargets: interactive),
+          ? _columnLine(
+              ctx: ctx,
+              data: data,
+              start: start,
+              end: end,
+              withTargets: interactive,
+            )
+          : _line(
+              ctx: ctx,
+              data: data,
+              start: start,
+              end: end,
+              withTargets: interactive,
+            ),
       paintersOf: (content) => [
         if (fillTop != null && content.runs.isNotEmpty)
           (
@@ -147,9 +173,9 @@ class LineLayer<T> extends ChartLayer<T> {
       overlay: interactive
           ? (content, shift) => ItemHitRegion(
               resolve: (p) => switch (topmostRectAt(
-                content.targets,
-                p.translate(-shift, 0),
-                pointHitSize,
+                rects: content.targets,
+                point: p.translate(-shift, 0),
+                maxWidth: pointHitSize,
               )) {
                 final k? => content.targetIndices[k],
                 null => null,
@@ -171,16 +197,16 @@ class LineLayer<T> extends ChartLayer<T> {
   /// The y of the highest finite point in view, or the bottom of the
   /// viewport if there is none. Cached per block, so a wide zoomed-out view
   /// does not rescan every point on each frame.
-  double _highestVisibleY(
-    Size size,
-    InteractiveChartContext ctx,
-    List<T> data,
-  ) {
+  double _highestVisibleY({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) {
     final visible = ctx
         .cached((
           this,
           #lineRange,
-        ), () => BlockExtents((a, b) => _rangeOf(data, a, b)))
+        ), () => BlockExtents((a, b) => _rangeOf(data: data, start: a, end: b)))
         .over(ctx.visibleStart, math.min(ctx.visibleEnd, data.length));
     return visible == null
         ? size.height
@@ -190,11 +216,11 @@ class LineLayer<T> extends ChartLayer<T> {
   /// The gap-free runs of points in `[start, end)`, in viewport coordinates at
   /// the current scroll offset, and with [withTargets] each point's hit
   /// square and index.
-  _Line _line(
-    InteractiveChartContext ctx,
-    List<T> data,
-    int start,
-    int end, {
+  _Line _line({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required int start,
+    required int end,
     required bool withTargets,
   }) {
     final targets = <Rect>[];
@@ -233,11 +259,11 @@ class LineLayer<T> extends ChartLayer<T> {
   /// stroke through them covers the same pixels as one through every point,
   /// at a few points per pixel however far out the view is zoomed. A column
   /// with no finite value breaks the line; a gap inside a column does not.
-  _Line _columnLine(
-    InteractiveChartContext ctx,
-    List<T> data,
-    int start,
-    int end, {
+  _Line _columnLine({
+    required InteractiveChartContext ctx,
+    required List<T> data,
+    required int start,
+    required int end,
     required bool withTargets,
   }) {
     final targets = <Rect>[];
