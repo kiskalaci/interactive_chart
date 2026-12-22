@@ -83,4 +83,107 @@ void main() {
     final after = h.ctx.timeTicks.map((m) => m.time).toList();
     expect(after.first, isNot(before.first));
   });
+
+  group("appending bars", () {
+    /// The marks as a comparable list.
+    List<(int, Object, bool, DateTime)> marksOf(ChartHarness<int> h) => [
+      for (final m in h.ctx.timeTicks) (m.index, m.weight, m.projected, m.time),
+    ];
+
+    testWidgets("does not call timeOf for the existing series again", (
+      tester,
+    ) async {
+      useLargeSurface(tester);
+      var calls = 0;
+      final h = ChartHarness<int>(
+        timeOf: (i) {
+          calls++;
+          return minuteTime(i);
+        },
+        layers: () => const [],
+      );
+      var count = 20000;
+      await tester.pumpWidget(h.app(intSeries(0, count)));
+      await tester.pumpAndSettle();
+
+      // A live feed: a new bar every few updates, a new list each time.
+      final before = calls;
+      for (var i = 0; i < 25; i++) {
+        count++;
+        await tester.pumpWidget(h.app(intSeries(0, count)));
+        await tester.pump();
+      }
+      // Each append may look at the new bar, the ends of the old series and
+      // a handful of bisection steps, but nowhere near the 20000 existing
+      // bars: 25 appends of a full remap would be half a million calls.
+      expect(calls - before, lessThan(25 * 60));
+    });
+
+    testWidgets("gives the marks of a chart mounted on the final data", (
+      tester,
+    ) async {
+      useLargeSurface(tester);
+      // Start just before the series crosses a day, an hour and a minute
+      // boundary, so appended bars bring heavier marks.
+      const start = 24 * 60 - 130;
+      final live = ChartHarness<int>(
+        timeOf: minuteTime,
+        layers: () => const [],
+      );
+      var count = 3000;
+      await tester.pumpWidget(live.app(intSeries(start, start + count)));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 400; i++) {
+        count++;
+        await tester.pumpWidget(live.app(intSeries(start, start + count)));
+        await tester.pump();
+      }
+
+      final fresh = ChartHarness<int>(
+        timeOf: minuteTime,
+        layers: () => const [],
+      );
+      await tester.pumpWidget(fresh.app(intSeries(start, start + count)));
+      await tester.pumpAndSettle();
+      // The same zoom, so the same selection.
+      live.ctx.setSlotExtentAndScroll(
+        fresh.ctx.slotExtent,
+        live.ctx.scrollOffset,
+      );
+      await tester.pumpAndSettle();
+
+      expect(marksOf(live), marksOf(fresh));
+    });
+
+    testWidgets("an edit of the newest bar in place keeps the marks", (
+      tester,
+    ) async {
+      useLargeSurface(tester);
+      final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+      await tester.pumpWidget(h.app(intSeries(0, 3000)));
+      await tester.pumpAndSettle();
+      final before = marksOf(h);
+      // Same length, same times: only the newest datum "changed".
+      await tester.pumpWidget(h.app(intSeries(0, 3000)));
+      await tester.pumpAndSettle();
+      expect(marksOf(h), before);
+    });
+
+    testWidgets("a series that is not an append is rebuilt", (tester) async {
+      useLargeSurface(tester);
+      final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+      await tester.pumpWidget(h.app(intSeries(0, 3000)));
+      await tester.pumpAndSettle();
+      // Longer, but starting a day later: not the old series plus more.
+      await tester.pumpWidget(h.app(intSeries(24 * 60, 24 * 60 + 3500)));
+      await tester.pumpAndSettle();
+      final fresh = ChartHarness<int>(
+        timeOf: minuteTime,
+        layers: () => const [],
+      );
+      await tester.pumpWidget(fresh.app(intSeries(24 * 60, 24 * 60 + 3500)));
+      await tester.pumpAndSettle();
+      expect(marksOf(h).first.$4, marksOf(fresh).first.$4);
+    });
+  });
 }

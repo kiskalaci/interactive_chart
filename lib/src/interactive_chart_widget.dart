@@ -13,6 +13,7 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -141,10 +142,17 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   int _lastTickSlotCount = -1;
   int _lastTickProjectedCount = -1;
 
-  /// What the time ticks are selected from: the real and projected times and
-  /// their weights (see [TickCandidates]). They depend on the data, not on the zoom, so a zoom step
-  /// selects marks again from them instead of mapping the whole series
-  /// through `timeOf` and weighing it each time.
+  /// What the time ticks are selected from. They depend on the data, not on
+  /// the zoom, so a zoom step selects marks again from them instead of
+  /// mapping the whole series through `timeOf` and weighing it each time.
+  ///
+  /// [_tickReal] and [_tickRealWeights] are the times of the data and their
+  /// weights. A series that only gained bars at its end (a live feed) extends
+  /// them with the new ones; any other change starts them over. [_tickTimes]
+  /// adds the projected times, and [_tickCandidates] (see [TickCandidates])
+  /// groups the weights of all of them.
+  List<DateTime>? _tickReal;
+  List<TickMarkWeight>? _tickRealWeights;
   List<DateTime>? _tickTimes;
   TickCandidates? _tickCandidates;
   int _tickRealCount = 0;
@@ -421,12 +429,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         !identical(_tickSource, data) ||
         _tickRealCount != data.length ||
         _tickSourceProjected != projectedCount) {
-      final realTimes = [for (final d in data) widget.timeOf(d)];
-      _tickTimes = [...realTimes, ...projectTimes(realTimes, projectedCount)];
-      _tickCandidates = TickCandidates.of(_tickTimes!);
-      _tickRealCount = realTimes.length;
-      _tickSource = data;
-      _tickSourceProjected = projectedCount;
+      _refreshTickSource(data, projectedCount);
     }
     _ctx.timeTicks = buildTickMarks(
       times: _tickTimes!,
@@ -434,6 +437,46 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       slotExtent: _ctx.slotExtent,
       candidates: _tickCandidates,
     );
+  }
+
+  /// Brings [_tickTimes] and [_tickCandidates] up to date with [data]
+  /// (see [_tickReal]): unchanged series are reused, a series that gained
+  /// bars at the end maps only those, anything else is mapped again.
+  void _refreshTickSource(List<T> data, int projectedCount) {
+    final known = _tickReal;
+    final sameSeries =
+        known != null &&
+        identical(_tickSource, data) &&
+        known.length == data.length;
+    // Appended: the same first and last-known bars, and more after them. Two
+    // lookups decide it, not a scan, so an edit in the middle that keeps those
+    // two would go unnoticed; the series is only ever extended at the end.
+    final appended =
+        known != null &&
+        known.isNotEmpty &&
+        data.length > known.length &&
+        widget.timeOf(data.first) == known.first &&
+        widget.timeOf(data[known.length - 1]) == known.last;
+    if (appended) {
+      for (var i = known.length; i < data.length; i++) {
+        known.add(widget.timeOf(data[i]));
+      }
+    } else if (!sameSeries) {
+      _tickReal = [for (final d in data) widget.timeOf(d)];
+      _tickRealWeights = [];
+    }
+    final real = _tickReal!;
+    final realWeights = _tickRealWeights!;
+    extendTickWeights(realWeights, real);
+
+    final times = [...real, ...projectTimes(real, projectedCount)];
+    final weights = List.of(realWeights);
+    extendTickWeights(weights, times);
+    _tickTimes = times;
+    _tickCandidates = TickCandidates.fromWeights(weights);
+    _tickRealCount = real.length;
+    _tickSource = data;
+    _tickSourceProjected = projectedCount;
   }
 
   void _maybeGrowValueAxisWidth() {
