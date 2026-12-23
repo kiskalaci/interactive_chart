@@ -7,7 +7,12 @@ import "package:interactive_chart/src/layer.dart";
 /// (R-TIME-26). Purely decorative, so it never intercepts gestures meant for
 /// the layers above it.
 class GridLayer<T> extends ChartLayer<T> {
-  const GridLayer({this.color = const Color(0x1F000000)});
+  const GridLayer({this.axis, this.color = const Color(0x1F000000)});
+
+  /// Which lines are drawn: [Axis.horizontal] only those at the value ticks,
+  /// [Axis.vertical] only those at the time ticks. Null (the default) draws
+  /// both.
+  final Axis? axis;
 
   final Color color;
 
@@ -18,15 +23,16 @@ class GridLayer<T> extends ChartLayer<T> {
     required List<T> data,
   }) {
     final lines = <Widget>[
-      for (final v in ctx.valueTicks)
-        Positioned(
-          left: 0,
-          top: ctx.snap(ctx.yOf(v)),
-          width: size.width,
-          height: 1,
-          child: ColoredBox(color: color),
-        ),
-      ..._timeLines(size, ctx),
+      if (axis != Axis.vertical)
+        for (final v in ctx.valueTicks)
+          Positioned(
+            left: 0,
+            top: ctx.snap(ctx.yOf(v)),
+            width: size.width,
+            height: 1,
+            child: ColoredBox(color: color),
+          ),
+      if (axis != Axis.horizontal) ..._timeLines(size, ctx),
     ];
     return IgnorePointer(child: Stack(children: lines));
   }
