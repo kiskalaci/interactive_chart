@@ -185,6 +185,25 @@ void main() {
     });
   });
 
+  testWidgets("stopping a glide does not rebuild the layers", (tester) async {
+    final plain = _CountingLayer();
+    final h = await _pump(tester, [plain], count: 5000);
+    await tester.fling(_chartFinder, const Offset(-200, 0), 2000);
+    await tester.pump(const Duration(milliseconds: 16));
+    final before = h.ctx.scrollOffset;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(h.ctx.scrollOffset, greaterThan(before), reason: "not gliding");
+
+    final builds = plain.builds;
+    final offset = h.ctx.scrollOffset;
+    final finger = await tester.startGesture(tester.getCenter(_chartFinder));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(h.ctx.scrollOffset, offset);
+    expect(plain.builds, builds);
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
   group("view and data changes still rebuild every layer", () {
     testWidgets("a pan rebuilds and repaints", (tester) async {
       final plain = _CountingLayer();

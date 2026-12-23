@@ -185,6 +185,12 @@ class InteractiveChartContext extends ChangeNotifier {
     _recomputeVisibleRange();
   }
 
+  /// How many slots were inserted before the first one so far. A gesture in
+  /// progress uses it to follow the content it started on, whose index grows
+  /// when older data lands.
+  int get prependedSlots => _prependedSlots;
+  int _prependedSlots = 0;
+
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
   /// visible candles stay exactly where they were.
@@ -199,6 +205,7 @@ class InteractiveChartContext extends ChangeNotifier {
     }
     if (_initialAnchorApplied && prepended > 0) {
       _scrollOffset += prepended * _slotExtent;
+      _prependedSlots += prepended;
     }
     _applyInitialAnchorIfNeeded();
     _clampScroll();

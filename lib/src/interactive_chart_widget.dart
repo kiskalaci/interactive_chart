@@ -1,9 +1,5 @@
-import "dart:async";
 import "dart:math" as math;
 
-import "package:flutter/gestures.dart";
-import "package:flutter/physics.dart";
-import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
 import "package:interactive_chart/src/time_axis/time_axis_gutter.dart";
@@ -15,12 +11,12 @@ import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
+import "package:interactive_chart/src/gestures/chart_gestures.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/time_axis/slot_times.dart";
 import "package:interactive_chart/src/time_axis/time_tick_cache.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/value_axis/autoscaler.dart";
-import "package:interactive_chart/src/web/scroll_guard.dart";
 import "package:interactive_chart/src/widgets/chart_frame.dart";
 import "package:interactive_chart/src/widgets/layer_stack.dart";
 export "package:interactive_chart/src/time_axis/time_axis.dart";
@@ -120,8 +116,7 @@ class InteractiveChart<T> extends StatefulWidget {
   State<InteractiveChart<T>> createState() => _InteractiveChartState<T>();
 }
 
-class _InteractiveChartState<T> extends State<InteractiveChart<T>>
-    with SingleTickerProviderStateMixin {
+class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   late final InteractiveChartContext _ctx;
   InteractiveChartController? _ownedController;
 
@@ -144,75 +139,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   SlotTimes<T> get _slotTimes =>
       SlotTimes(data: widget.data, timeOf: widget.timeOf);
 
-  double? _gestureStartSlotExtent;
-  double? _gestureStartContentPixelAtFocal;
-  double? _gestureStartFocalX;
-
-  /// Viewport x of the most recent pointer-down. A one-finger drag starts
-  /// from here rather than from where Flutter's slop ends, so the chart
-  /// follows the finger from the first pixel.
-  double? _lastPointerDownX;
-  double? _lastPointerDownY;
-
-  /// Pointers currently down on the viewport.
-  int _activePointers = 0;
-
-  /// Whether a second pointer has joined since the first one went down. The
-  /// scale gesture restarts when a finger is added or lifted, and after that
-  /// the touch-down position is no longer where the remaining finger is.
-  bool _multiTouchSinceFirstDown = false;
-
-  /// Where the current gesture started vertically, and how much vertical
-  /// movement has already been applied to the value extent.
-  double? _gestureStartFocalY;
-  double _appliedDy = 0;
-
-  /// Whether the current drag has moved far enough vertically to pan the
-  /// value axis. Until then a drag only scrolls (and zooms) horizontally, so
-  /// the small vertical wobble of a horizontal swipe cannot switch autoscale
-  /// off. Once engaged it stays engaged until the gesture ends.
-  bool _verticalPanEngaged = false;
-
-  /// Vertical travel must also reach this fraction of the horizontal travel,
-  /// so a long horizontal swipe that drifts a little still counts as
-  /// horizontal. 0.5 is a drag steeper than about 27 degrees.
-  static const _verticalPanDominance = 0.5;
-
-  /// What the current gesture is made with, which decides if it can glide.
-  PointerDeviceKind? _gestureKind;
-
-  /// Whether the current gesture is a plain pan so far: it moved the chart,
-  /// and neither zoomed it nor dragged the crosshair.
-  bool _isPlainPan = false;
-
-  // A momentum pan (see [_startMomentum]) follows [_momentum] on [_ticker].
-  // It moves the view by how far the simulation got since the last frame,
-  // never to an absolute offset, so a page of older data arriving under it
-  // neither stops it nor makes it jump (R-PAGE-13).
-  late final Ticker _ticker;
-  Simulation? _momentum;
-  double _momentumPosition = 0;
-  int _momentumJumps = 0;
-
-  /// Whether the touch in progress began by stopping a momentum pan. It must
-  /// not count as a tap.
-  bool _touchStoppedMomentum = false;
-
-  /// The fraction of its speed a momentum pan has left after a second, the
-  /// same as Flutter's bouncing scrollables.
-  static const _momentumDrag = 0.135;
-
-  /// Slower than this, in logical pixels a second, a momentum pan ends. It
-  /// would only crawl a few more pixels.
-  static const _momentumEndSpeed = 8.0;
-
+  /// Keeps the state inside the viewport (the layers' and a gesture in
+  /// progress) when an axis comes, goes or changes sides.
   final _viewportKey = GlobalKey();
-  late final ScrollGuard _scrollGuard;
 
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker(_onMomentumTick);
     _ctx = InteractiveChartContext(
       initialAnchor: widget.initialAnchor,
       slotExtent: widget.initialSlotExtent,
@@ -225,11 +158,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     _ctx.viewChanges.addListener(_onViewChanged);
     _ctx.tickMarkAt = (index) => _slotTimes.markAt(index);
     _attachController();
-    // Prevents the browser's native "swipe to navigate back/forward" for
-    // horizontal trackpad scroll while the pointer is over the chart —
-    // otherwise panning with a trackpad can kick the user off the page.
-    // No-op outside of a web build.
-    _scrollGuard = ScrollGuard(_viewportBounds);
     // The very first layout doesn't go through a gesture, so _ctx never
     // calls notifyListeners() for it (see _recomputeDerivedState) — nudge
     // once, post-frame, so a controller/onVisibleRangeChanged listener sees
@@ -259,15 +187,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       // R-DATA-9: appending/changing data must not reset pan/zoom.
       final prepended = _slotTimes.prependedSince(oldWidget.data);
       _ctx.setSlotCount(widget.data.length, prepended: prepended);
-      final startExtent = _gestureStartSlotExtent;
-      final startPixel = _gestureStartContentPixelAtFocal;
-      if (prepended > 0 && startExtent != null && startPixel != null) {
-        // A gesture in progress measures from the content pixel under its
-        // start focal point. Older data moved that pixel right by the
-        // prepended width, so move the reference too, or the next update
-        // would snap the view back by that amount.
-        _gestureStartContentPixelAtFocal = startPixel + prepended * startExtent;
-      }
     }
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller?.detach(_ctx);
@@ -289,11 +208,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   /// be rebuilt. A highlight change does not come through here; only the
   /// layers that depend on it rebuild (see [LayerStack]).
   void _onViewChanged() {
-    // A still mouse is over another slot once the view has moved under it.
-    final hover = _hoverPosition;
-    if (hover != null) {
-      _updateHighlight(hover);
-    }
     // POC simplification of R-PERF-1/R-LAYOUT-2: a real implementation keeps
     // this to render-object markNeedsPaint and never rebuilds the widget
     // tree. Rebuilding here is simple and correct but costs more than
@@ -305,25 +219,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
 
   @override
   void dispose() {
-    _ticker.dispose();
-    _longPressTimer?.cancel();
-    _longPressTimer = null;
     widget.controller?.detach(_ctx);
     _ctx.removeListener(_onContextChanged);
     _ctx.viewChanges.removeListener(_onViewChanged);
     _ownedController?.dispose();
     _ownedController = null;
     _ctx.dispose();
-    _scrollGuard.dispose();
     super.dispose();
-  }
-
-  Rect? _viewportBounds() {
-    final renderObject = _viewportKey.currentContext?.findRenderObject();
-    if (renderObject is! RenderBox || !renderObject.hasSize) {
-      return null;
-    }
-    return renderObject.localToGlobal(Offset.zero) & renderObject.size;
   }
 
   /// Brings everything derived from the data and the view up to date: the
@@ -370,307 +272,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       });
     }
   }
-
-  // --- gestures -------------------------------------------------------
-
-  void _onScaleStart(ScaleStartDetails details) {
-    _gestureStartSlotExtent = _ctx.slotExtent;
-    // A lone finger's recorded touch-down is the focal point the gesture
-    // started from, before the slop was crossed. It is only valid for a
-    // gesture that has been a single pointer throughout: once a pinch has
-    // happened, the finger left on screen has moved on, and the live focal
-    // point is the right one.
-    final singlePointerGesture =
-        details.pointerCount == 1 && !_multiTouchSinceFirstDown;
-    final focalX = singlePointerGesture && _lastPointerDownX != null
-        ? _lastPointerDownX!
-        : details.localFocalPoint.dx;
-    _gestureStartFocalX = focalX;
-    _gestureStartFocalY = singlePointerGesture && _lastPointerDownY != null
-        ? _lastPointerDownY!
-        : details.localFocalPoint.dy;
-    _appliedDy = 0;
-    _verticalPanEngaged = false;
-    _isPlainPan = false;
-    _gestureStartContentPixelAtFocal = _ctx.scrollOffset + focalX;
-  }
-
-  void _onScaleUpdate(ScaleUpdateDetails details) {
-    if (_crosshairActive) {
-      _isPlainPan = false;
-      return; // the finger is dragging the crosshair, not the chart
-    }
-    final startExtent = _gestureStartSlotExtent;
-    final startContentPixel = _gestureStartContentPixelAtFocal;
-    if (startExtent == null || startContentPixel == null) {
-      return;
-    }
-
-    final domainIndexAtFocal = startContentPixel / startExtent;
-    final newSlotExtent = widget.zoomEnabled
-        ? _ctx.clampSlotExtent(startExtent * details.scale)
-        : startExtent;
-
-    // With panning on, the content under the gesture's start focal point
-    // follows the fingers. With panning off, a zoom stays anchored at the
-    // *start* focal point, so a one-finger drag (scale 1) cannot scroll.
-    final focalX = widget.panEnabled
-        ? details.localFocalPoint.dx
-        : (_gestureStartFocalX ?? details.localFocalPoint.dx);
-    final newContentPixelAtFocal = domainIndexAtFocal * newSlotExtent;
-    final newScrollOffset = newContentPixelAtFocal - focalX;
-
-    _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
-    _isPlainPan = widget.panEnabled && newSlotExtent == startExtent;
-
-    if (widget.panEnabled) {
-      // Cumulative from the gesture's start.
-      final total =
-          details.localFocalPoint.dy -
-          (_gestureStartFocalY ?? details.localFocalPoint.dy);
-      if (!_verticalPanEngaged) {
-        final horizontal =
-            (details.localFocalPoint.dx -
-                    (_gestureStartFocalX ?? details.localFocalPoint.dx))
-                .abs();
-        if (total.abs() >=
-            math.max(
-              widget.verticalPanThreshold,
-              horizontal * _verticalPanDominance,
-            )) {
-          _verticalPanEngaged = true;
-          // The first stretch, up to the minimum, is not applied: the pan
-          // starts smoothly instead of jumping to catch up. Anything beyond
-          // it (a fast flick can cover a lot in one update) is.
-          _appliedDy =
-              total.sign * math.min(total.abs(), widget.verticalPanThreshold);
-        }
-      }
-      if (_verticalPanEngaged) {
-        _ctx.panValueByPixels(total - _appliedDy);
-        _appliedDy = total;
-      }
-    }
-  }
-
-  void _onScaleEnd(ScaleEndDetails details) {
-    _gestureStartSlotExtent = null;
-    _gestureStartFocalX = null;
-    _gestureStartFocalY = null;
-    _verticalPanEngaged = false;
-    _gestureStartContentPixelAtFocal = null;
-    // A finger lifted from a pinch ends a gesture too, and the ones left
-    // start the next: only the last one to go can throw the chart.
-    if (_isPlainPan &&
-        details.pointerCount == 0 &&
-        !_multiTouchSinceFirstDown &&
-        _gestureKind != PointerDeviceKind.mouse) {
-      _startMomentum(details.velocity.pixelsPerSecond.dx);
-    }
-    _isPlainPan = false;
-  }
-
-  // --- momentum -----------------------------------------------------------
-
-  /// Lets the chart glide on at [velocity], the horizontal speed it was let go
-  /// at in logical pixels a second, until it runs out of speed, reaches the
-  /// end of the scroll range or something else moves the view.
-  void _startMomentum(double velocity) {
-    if (!widget.momentumEnabled || velocity.abs() < kMinFlingVelocity) {
-      return;
-    }
-    // Content follows the finger, so the scroll offset moves the other way.
-    _momentum = FrictionSimulation(
-      _momentumDrag,
-      0,
-      -velocity.clamp(-kMaxFlingVelocity, kMaxFlingVelocity),
-      tolerance: const Tolerance(velocity: _momentumEndSpeed),
-    );
-    _momentumPosition = 0;
-    _momentumJumps = _ctx.jumps;
-    _ticker
-      ..stop()
-      ..start();
-  }
-
-  void _onMomentumTick(Duration elapsed) {
-    final momentum = _momentum;
-    if (momentum == null ||
-        !widget.panEnabled ||
-        !widget.momentumEnabled ||
-        _ctx.jumps != _momentumJumps) {
-      _stopMomentum();
-      return;
-    }
-    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    final position = momentum.x(seconds);
-    final delta = position - _momentumPosition;
-    _momentumPosition = position;
-    final target = _ctx.scrollOffset + delta;
-    if (delta != 0) {
-      _ctx.panBy(delta);
-    }
-    final hitEnd = (_ctx.scrollOffset - target).abs() > 1e-6;
-    if (hitEnd || momentum.isDone(seconds)) {
-      _stopMomentum();
-    }
-  }
-
-  /// Ends a momentum pan where it is, if there is one.
-  void _stopMomentum() {
-    if (_momentum == null) {
-      return;
-    }
-    _ticker.stop();
-    // Rebuilt so the layers take taps again (see [_buildLayers]).
-    setState(() => _momentum = null);
-  }
-
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is PointerScrollInertiaCancelEvent) {
-      _stopMomentum(); // fingers put back on the trackpad
-    }
-    if (event is! PointerScrollEvent) {
-      return;
-    }
-    _stopMomentum();
-    final dx = event.scrollDelta.dx;
-    final dy = event.scrollDelta.dy;
-    // TradingView-style: a vertical-dominant wheel/trackpad scroll zooms x,
-    // anchored at the pointer — this is the primary way to zoom, no modifier
-    // needed. A horizontal-dominant scroll (trackpad, or shift+wheel) pans x
-    // instead; vertical panning stays drag-only (see _onScaleUpdate).
-    if (widget.zoomEnabled && dy != 0 && dy.abs() >= dx.abs()) {
-      _ctx.zoomAt(event.localPosition.dx, math.exp(-dy * 0.0015));
-    } else if (widget.panEnabled) {
-      // Zoom disabled, or a horizontal-dominant scroll: pan instead, falling
-      // back to `dy` for mice with no horizontal scroll axis.
-      _ctx.panBy(dx != 0 ? dx : dy);
-    }
-  }
-
-  // --- touch crosshair ---------------------------------------------------
-  //
-  // A tap places the crosshair; a long press shows it and then follows the
-  // finger until release. This uses raw pointer events rather than gesture
-  // recognisers on purpose: a recogniser that is hit everywhere joins every
-  // touch's gesture arena and delays pan and pinch recognition by a touch
-  // slop. While the crosshair is being dragged, pan and zoom updates are
-  // ignored instead.
-
-  Timer? _longPressTimer;
-  int? _touchPointer;
-  Offset? _touchDownPosition;
-  Duration? _touchDownTime;
-  bool _crosshairActive = false;
-
-  /// Where the mouse is over the viewport, if it is.
-  Offset? _hoverPosition;
-
-  void _onTouchDown(PointerDownEvent event) {
-    if (!mounted) {
-      return; // a gesture that began before this chart was removed
-    }
-    if (!widget.crosshairEnabled || event.kind == PointerDeviceKind.mouse) {
-      return;
-    }
-    if (_touchPointer != null) {
-      // A second finger: this is a pinch, not a crosshair gesture.
-      _endTouchCrosshair(clear: true);
-      return;
-    }
-    _touchPointer = event.pointer;
-    _touchDownPosition = event.localPosition;
-    _touchDownTime = event.timeStamp;
-    _longPressTimer = Timer(kLongPressTimeout, () {
-      final at = _touchDownPosition;
-      if (at != null && mounted) {
-        _crosshairActive = true;
-        _updateHighlight(at);
-      }
-    });
-  }
-
-  void _onTouchMove(PointerMoveEvent event) {
-    if (!mounted) {
-      return; // a gesture that began before this chart was removed
-    }
-    if (event.pointer != _touchPointer) {
-      return;
-    }
-    final downAt = _touchDownPosition;
-    if (_crosshairActive) {
-      _updateHighlight(event.localPosition);
-    } else if (downAt != null &&
-        (event.localPosition - downAt).distance > kTouchSlop) {
-      _longPressTimer?.cancel(); // it is a drag, not a long press
-      _longPressTimer = null;
-    }
-  }
-
-  void _onTouchUp(PointerUpEvent event) {
-    if (!mounted) {
-      return; // a gesture that began before this chart was removed
-    }
-    if (event.pointer != _touchPointer) {
-      return;
-    }
-    final downAt = _touchDownPosition;
-    final downTime = _touchDownTime;
-    if (downAt == null || downTime == null) {
-      return; // both are set together with the tracked pointer
-    }
-    final wasActive = _crosshairActive;
-    final moved = (event.localPosition - downAt).distance > kTouchSlop;
-    final quick = event.timeStamp - downTime < kLongPressTimeout;
-    _endTouchCrosshair(clear: wasActive);
-    if (!wasActive && !moved && quick && !_touchStoppedMomentum) {
-      _updateHighlight(event.localPosition); // a tap
-    }
-  }
-
-  void _onTouchCancel(PointerCancelEvent event) {
-    if (!mounted) {
-      return; // a gesture that began before this chart was removed
-    }
-    if (event.pointer == _touchPointer) {
-      _endTouchCrosshair(clear: _crosshairActive);
-    }
-  }
-
-  void _endTouchCrosshair({required bool clear}) {
-    _longPressTimer?.cancel();
-    _longPressTimer = null;
-    _touchPointer = null;
-    _touchDownPosition = null;
-    _touchDownTime = null;
-    _crosshairActive = false;
-    if (clear) {
-      _clearHighlight();
-    }
-  }
-
-  void _updateHighlight(Offset localPosition) {
-    if (!widget.crosshairEnabled) {
-      return;
-    }
-    final index = _ctx.indexAtViewportX(localPosition.dx);
-    if (index < 0) {
-      _ctx.setHighlighted(null);
-      return;
-    }
-    if (index < widget.data.length) {
-      _ctx.setHighlighted(index, pointer: localPosition);
-    } else {
-      _ctx.setHighlighted(
-        index,
-        projectedTime: _slotTimes.projectedTimeAt(index),
-        pointer: localPosition,
-      );
-    }
-  }
-
-  void _clearHighlight() => _ctx.setHighlighted(null);
 
   // --- build ------------------------------------------------------------
 
@@ -730,7 +331,23 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
           viewport: SizedBox.fromSize(
             key: _viewportKey,
             size: viewportSize,
-            child: ClipRect(child: _buildLayers(viewportSize)),
+            child: ClipRect(
+              child: ChartGestures(
+                ctx: _ctx,
+                projectedTimeAt: (index) => _slotTimes.projectedTimeAt(index),
+                panEnabled: widget.panEnabled,
+                momentumEnabled: widget.momentumEnabled,
+                zoomEnabled: widget.zoomEnabled,
+                crosshairEnabled: widget.crosshairEnabled,
+                verticalPanThreshold: widget.verticalPanThreshold,
+                child: LayerStack<T>(
+                  layers: widget.layers,
+                  size: viewportSize,
+                  ctx: _ctx,
+                  data: widget.data,
+                ),
+              ),
+            ),
           ),
           valueAxis: !showValueAxis || valueAxis == null
               ? null
@@ -759,84 +376,4 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       );
     },
   );
-
-  Widget _buildLayers(Size size) {
-    // While the chart glides, a touch stops it and is not meant for whatever
-    // happens to pass under the finger, as in any Flutter scrollable.
-    Widget stack = IgnorePointer(
-      ignoring: _momentum != null,
-      child: LayerStack<T>(
-        layers: widget.layers,
-        size: size,
-        ctx: _ctx,
-        data: widget.data,
-      ),
-    );
-
-    if (widget.crosshairEnabled) {
-      // ignore: saropa_lints/avoid_hover_only -- Listener below handles touch
-      stack = MouseRegion(
-        onHover: (event) {
-          _hoverPosition = event.localPosition;
-          _updateHighlight(event.localPosition);
-        },
-        onExit: (_) {
-          _hoverPosition = null;
-          _clearHighlight();
-        },
-        child: stack,
-      );
-    }
-
-    return Listener(
-      onPointerSignal: _onPointerSignal,
-      onPointerDown: (event) {
-        if (!mounted) {
-          return;
-        }
-        _activePointers++;
-        _gestureKind = event.kind;
-        _touchStoppedMomentum = _momentum != null;
-        _stopMomentum();
-        if (_activePointers == 1) {
-          _lastPointerDownX = event.localPosition.dx;
-          _lastPointerDownY = event.localPosition.dy;
-          _multiTouchSinceFirstDown = false;
-        } else {
-          _multiTouchSinceFirstDown = true;
-        }
-        _onTouchDown(event);
-      },
-      onPointerPanZoomStart: (event) {
-        _gestureKind = event.kind;
-        _multiTouchSinceFirstDown = false;
-        _stopMomentum();
-      },
-      onPointerMove: _onTouchMove,
-      onPointerUp: (event) {
-        _activePointers = math.max(0, _activePointers - 1);
-        _onTouchUp(event);
-      },
-      onPointerCancel: (event) {
-        _activePointers = math.max(0, _activePointers - 1);
-        _onTouchCancel(event);
-      },
-      child: GestureDetector(
-        // Opaque so pan and zoom work anywhere in the viewport. The default
-        // defers to the children, which left empty space dead whenever the
-        // crosshair's mouse region (itself always hit) was not present.
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: (widget.panEnabled || widget.zoomEnabled)
-            ? _onScaleStart
-            : null,
-        onScaleUpdate: (widget.panEnabled || widget.zoomEnabled)
-            ? _onScaleUpdate
-            : null,
-        onScaleEnd: (widget.panEnabled || widget.zoomEnabled)
-            ? _onScaleEnd
-            : null,
-        child: stack,
-      ),
-    );
-  }
 }

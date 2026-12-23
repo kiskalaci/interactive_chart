@@ -18,9 +18,11 @@ class SlotTimes<T> {
       ? timeOf(data[index])
       : projectedTimeAt(index) ?? DateTime.now();
 
-  /// The time of the slot at [index], which is past the end of the series.
-  DateTime? projectedTimeAt(int index) =>
-      projectTimes(_tail(), index - data.length + 1).lastOrNull;
+  /// The time of the slot at [index] if it is past the end of the series, null
+  /// if it has a datum.
+  DateTime? projectedTimeAt(int index) => index < data.length
+      ? null
+      : projectTimes(_tail(), index - data.length + 1).lastOrNull;
 
   /// The slot at [index] as a tick mark, whether or not it has a label.
   TickMark markAt(int index) {

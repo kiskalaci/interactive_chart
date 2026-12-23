@@ -17,6 +17,7 @@ void main() {
     expect(times.timeAt(50), minuteTime(50));
     expect(times.timeAt(57), minuteTime(57));
     expect(times.projectedTimeAt(57), minuteTime(57));
+    expect(times.projectedTimeAt(49), isNull);
   });
 
   test("a mark knows its weight and whether it is projected", () {

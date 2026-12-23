@@ -382,6 +382,31 @@ void main() {
     }
   });
 
+  testWidgets("a drag goes on when the value axis changes sides", (
+    tester,
+  ) async {
+    late InteractiveChartContext ctx;
+    Widget chart(ValueAxisPlacement placement) => _chart(
+      valueAxis: ValueAxisConfig(placement: placement),
+      onContext: (c) => ctx = c,
+    );
+    await tester.pumpWidget(chart(ValueAxisPlacement.right));
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_chartFinder));
+    await finger.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    expect(ctx.scrollOffset, closeTo(60, 0.01));
+
+    await tester.pumpWidget(chart(ValueAxisPlacement.left));
+    await tester.pump();
+    final before = ctx.scrollOffset;
+    await finger.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    expect(ctx.scrollOffset, greaterThan(before));
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
+
   group("TC-LIFE-05 zero-size and unbounded constraints", () {
     for (final (w, h) in [(0.0, 0.0), (0.0, 400.0), (800.0, 0.0)]) {
       testWidgets("${w}x$h renders nothing and does not throw", (tester) async {
