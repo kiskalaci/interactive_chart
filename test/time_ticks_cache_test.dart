@@ -63,6 +63,65 @@ void main() {
     }
   });
 
+  test("the slot gap decides the marks", () {
+    final times = [for (var i = 0; i < 3000; i++) minuteTime(i * 7)];
+    List<int> marksAt(double extent) => [
+      for (final m in buildTickMarks(
+        times: times,
+        realCount: 2900,
+        slotExtent: extent,
+      ))
+        m.index,
+    ];
+    final byGap = <int, List<int>>{};
+    var shared = 0;
+    for (var extent = 0.5; extent < 64; extent *= 1.05) {
+      final gap = tickIndexGap(extent);
+      final marks = marksAt(extent);
+      if (byGap[gap] case final seen?) {
+        shared++;
+        expect(marks, seen, reason: "extent $extent, gap $gap");
+      }
+      byGap[gap] = marks;
+    }
+    expect(shared, greaterThan(20));
+  });
+
+  testWidgets("zooming back reuses the marks, and new times drop them", (
+    tester,
+  ) async {
+    useLargeSurface(tester);
+    final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+    await tester.pumpWidget(h.app(intSeries(0, 2000)));
+    await tester.pumpAndSettle();
+    Future<List<TickMark>> marksAt(double extent) async {
+      h.ctx.setSlotExtentAndScroll(extent, h.ctx.scrollOffset);
+      await tester.pump();
+      return h.ctx.timeTicks;
+    }
+
+    final at30 = await marksAt(30);
+    // Another zoom bucket, but still two slots between marks.
+    expect(tickIndexGap(50), tickIndexGap(30));
+    expect(await marksAt(50), same(at30));
+    expect(await marksAt(8), isNot(same(at30)));
+    expect(await marksAt(30), same(at30));
+
+    // A new list with the same times, as a live price update delivers.
+    await tester.pumpWidget(h.app(intSeries(0, 2000)));
+    await marksAt(8);
+    expect(await marksAt(30), same(at30));
+
+    // The same length, a day later.
+    await tester.pumpWidget(
+      h.app([for (var i = 0; i < 2000; i++) i + 24 * 60]),
+    );
+    await marksAt(8);
+    final later = await marksAt(30);
+    expect(later, isNot(same(at30)));
+    expect(later.first.time, isNot(at30.first.time));
+  });
+
   testWidgets("new data of the same length is picked up on the next zoom", (
     tester,
   ) async {

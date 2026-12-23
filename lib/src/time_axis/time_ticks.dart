@@ -147,6 +147,13 @@ class TickCandidates {
   final List<Int32List> tiers;
 }
 
+/// How many slots apart time marks must be at [slotExtent], so their labels are
+/// at least [minLabelSpacingPx] apart. For a given series this is all the
+/// zoom contributes to which marks [buildTickMarks] selects: two zooms with the
+/// same gap have the same marks.
+int tickIndexGap(double slotExtent, {double minLabelSpacingPx = 56}) =>
+    math.max(1, (minLabelSpacingPx / slotExtent).ceil());
+
 /// Greedy descending-weight tick selection (R-TIME-7). Runs over the whole
 /// supplied [times] (real + projected, R-TIME-9/24) so panning at fixed zoom
 /// never changes which marks exist.
@@ -171,7 +178,10 @@ List<TickMark> buildTickMarks({
   final effectiveCandidates = candidates ?? TickCandidates.of(times);
   final weights = effectiveCandidates.weights;
 
-  final minIndexGap = math.max(1, (minLabelSpacingPx / slotExtent).ceil());
+  final minIndexGap = tickIndexGap(
+    slotExtent,
+    minLabelSpacingPx: minLabelSpacingPx,
+  );
 
   // Candidates go heaviest first, and equal weights in index order, so the
   // earlier slot wins a tie. That keeps which of two equal-weight neighbours
@@ -194,25 +204,25 @@ List<TickMark> buildTickMarks({
     return true;
   }
 
-  final accepted = <int>[];
   for (final tier in effectiveCandidates.tiers) {
     for (final i in tier) {
       if (clear(i)) {
-        accepted.add(i);
         buckets[i ~/ minIndexGap] = i;
       }
     }
   }
-  accepted.sort();
 
+  // A bucket holds at most one mark and covers the slots after the bucket
+  // before it, so reading them in order gives the marks in slot order.
   return [
-    for (final i in accepted)
-      TickMark(
-        index: i,
-        time: times[i],
-        weight: weights[i],
-        projected: i >= realCount,
-      ),
+    for (final i in buckets)
+      if (i >= 0)
+        TickMark(
+          index: i,
+          time: times[i],
+          weight: weights[i],
+          projected: i >= realCount,
+        ),
   ];
 }
 

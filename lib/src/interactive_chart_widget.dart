@@ -1,6 +1,7 @@
 import "dart:async";
 import "dart:math" as math;
 
+import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/time_axis/time_axis.dart";
@@ -182,6 +183,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   /// The projected-slot count the source was built with.
   int _tickSourceProjected = -1;
+
+  /// The marks already selected from the current source, by the slot gap they
+  /// were selected for ([tickIndexGap]). Several zoom buckets share a gap, and
+  /// a pinch passes the same ones on its way back, so most zoom steps find
+  /// their marks here. Oldest first, at most [_maxCachedTickSelections].
+  final _tickMarksByGap = <int, List<TickMark>>{};
+
+  /// Enough for the gaps of a pinch across usual zooms. Bounded because the
+  /// marks of a small gap are a good part of the series.
+  static const _maxCachedTickSelections = 12;
 
   double? _gestureStartSlotExtent;
   double? _gestureStartContentPixelAtFocal;
@@ -463,10 +474,24 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         _tickSourceProjected != projectedCount) {
       _refreshTickSource(data, projectedCount);
     }
-    _ctx.timeTicks = buildTickMarks(
+    _ctx.timeTicks = _tickMarksAt(_ctx.slotExtent);
+  }
+
+  /// The marks for [slotExtent], selected from the current source unless they
+  /// already were for its slot gap.
+  List<TickMark> _tickMarksAt(double slotExtent) {
+    final gap = tickIndexGap(slotExtent);
+    final known = _tickMarksByGap[gap];
+    if (known != null) {
+      return known;
+    }
+    if (_tickMarksByGap.length >= _maxCachedTickSelections) {
+      _tickMarksByGap.remove(_tickMarksByGap.keys.firstOrNull);
+    }
+    return _tickMarksByGap[gap] = buildTickMarks(
       times: _tickTimes,
       realCount: _tickRealCount,
-      slotExtent: _ctx.slotExtent,
+      slotExtent: slotExtent,
       candidates: _tickCandidates,
     );
   }
@@ -479,11 +504,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   ///   the real times and weights are reused as they are;
   /// - the old series with bars added at its end: only the new bars are
   ///   mapped through `timeOf` and weighed;
-  /// - anything else (a new list of the same length, a prepend, a shorter or
-  ///   different series): every bar is mapped and weighed again.
+  /// - a new list with the same times (a live price, delivered as a new list):
+  ///   every bar is mapped to find that out, and nothing else is done;
+  /// - anything else (a prepend, a shorter or different series): every bar is
+  ///   mapped and weighed again.
   ///
-  /// The projected times, their weights and the candidate grouping are always
-  /// recomputed, since they depend on the end of the series.
+  /// Otherwise the projected times, their weights and the candidate grouping
+  /// are recomputed, since they depend on the end of the series, and the
+  /// marks selected so far are dropped.
   ///
   /// "Same series" and "appended" are judged without scanning the data. A list
   /// is the same series when it is the very same instance and length. It is
@@ -516,6 +544,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       real = known;
     } else {
       real = [for (final d in data) widget.timeOf(d)];
+      if (projectedCount == _tickSourceProjected && listEquals(real, known)) {
+        _tickSource = data;
+        return;
+      }
       _tickReal = real;
       _tickRealWeights = [];
     }
@@ -532,6 +564,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _tickRealCount = real.length;
     _tickSource = data;
     _tickSourceProjected = projectedCount;
+    _tickMarksByGap.clear();
   }
 
   void _maybeGrowValueAxisWidth() {
