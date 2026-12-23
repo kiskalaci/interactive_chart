@@ -15,6 +15,8 @@ import 'package:interactive_chart_widgetbook/widgets/events_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_events_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/interactive_chart_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_interactive_chart_widgetbook;
+import 'package:interactive_chart_widgetbook/widgets/intraday_widgetbook.dart'
+    as _interactive_chart_widgetbook_widgets_intraday_widgetbook;
 import 'package:interactive_chart_widgetbook/widgets/time_marks_widgetbook.dart'
     as _interactive_chart_widgetbook_widgets_time_marks_widgetbook;
 import 'package:widgetbook/widgetbook.dart' as _widgetbook;
@@ -33,6 +35,11 @@ final directories = <_widgetbook.WidgetbookNode>[
         name: 'Events',
         builder: _interactive_chart_widgetbook_widgets_events_widgetbook
             .chartEventsUseCase,
+      ),
+      _widgetbook.WidgetbookUseCase(
+        name: 'Intraday (live, 5 minutes)',
+        builder: _interactive_chart_widgetbook_widgets_intraday_widgetbook
+            .intradayUseCase,
       ),
       _widgetbook.WidgetbookUseCase(
         name: 'Time mark weights',

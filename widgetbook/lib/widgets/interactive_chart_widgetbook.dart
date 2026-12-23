@@ -207,8 +207,9 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
   /// [count] completed candles ending just before the current bucket.
   List<Candle> _generateHistory({required int count}) {
     final random = math.Random(7);
-    final first = _bucketStart(DateTime.now())
-        .subtract(Duration(seconds: _candleSeconds * count));
+    final first = _bucketStart(
+      DateTime.now(),
+    ).subtract(Duration(seconds: _candleSeconds * count));
     var price = 100.0;
     final candles = <Candle>[];
     for (var i = 0; i < count; i++) {
