@@ -10,6 +10,7 @@ import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
+import "package:interactive_chart/src/painting/up_down_color.dart";
 
 import "support/chart_harness.dart";
 import "support/painted.dart";
@@ -154,8 +155,7 @@ void main() {
                 highOf: (i) => 12,
                 lowOf: (i) => 8,
                 closeOf: (i) => 11,
-                upColor: _up,
-                downColor: _down,
+                colorOf: (_) => _up,
               ),
               HistogramLayer<int>(valueOf: (i) => 5, color: _histColor),
               LineLayer<int>(valueOf: (i) => 10, color: _lineColor),
@@ -325,6 +325,8 @@ void main() {
       required double Function(int) close,
       double Function(int)? high,
       double Function(int)? low,
+      Color Function(int)? colorOf,
+      Color Function(int)? colorOfStem,
       double bodyWidthRatio = 0.7,
       double minBodyWidth = 1,
       void Function(int)? onTap,
@@ -334,8 +336,8 @@ void main() {
       closeOf: close,
       highOf: high ?? (i) => math.max(open(i), close(i)) + 2,
       lowOf: low ?? (i) => math.min(open(i), close(i)) - 2,
-      upColor: _up,
-      downColor: _down,
+      colorOf: colorOf,
+      colorOfStem: colorOfStem,
       bodyWidthRatio: bodyWidthRatio,
       minBodyWidth: minBodyWidth,
       onTap: onTap,
@@ -354,8 +356,8 @@ void main() {
         count: 3,
       );
       expect(
-        [for (final c in paintedCandles(tester)) c.up],
-        [true, false, true],
+        [for (final c in paintedCandles(tester)) c.color],
+        [defaultUpColor, defaultDownColor, defaultUpColor],
       );
       expect([for (final c in paintedCandles(tester)) c.index], [0, 1, 2]);
     });
@@ -517,6 +519,8 @@ void main() {
             close: (i) => i.isEven ? 30 : 10,
             high: (i) => 40,
             low: (i) => 0,
+            colorOf: (i) => i.isEven ? _up : _down,
+            colorOfStem: (i) => i.isEven ? _down : _up,
           ),
         ],
         count: 2,
@@ -528,10 +532,40 @@ void main() {
           origin + Offset(h.ctx.xOf(i) + dx, h.ctx.yOf(value));
       expect(await colorAt(tester, at(0, 20, dx: 8)), _up); // body
       expect(await colorAt(tester, at(1, 20, dx: 8)), _down);
-      expect(await colorAt(tester, at(0, 36)), _up); // wick
-      expect(await colorAt(tester, at(1, 3)), _down);
+      expect(await colorAt(tester, at(0, 36)), _down); // wick
+      expect(await colorAt(tester, at(1, 3)), _up);
+      // The body covers the wick.
+      expect(await colorAt(tester, at(0, 20)), _up);
       // Beside the wick, above the body: nothing.
       expect((await colorAt(tester, at(0, 36, dx: 8))).a, 0);
+    });
+
+    testWidgets("TC-CANDLE-10 colorOf colours each body by its datum", (
+      tester,
+    ) async {
+      const special = Color(0xFF0000AA);
+      final h = await _pump(
+        tester,
+        () => [
+          CandleLayer<int>(
+            openOf: (i) => 10,
+            closeOf: (i) => 30,
+            highOf: (i) => 40,
+            lowOf: (i) => 0,
+            colorOf: (i) => i == 1 ? special : _down,
+          ),
+        ],
+        count: 2,
+        slotExtent: 41,
+      );
+      final origin = tester.getTopLeft(_chartFinder);
+      Offset at(int i, double value, {double dx = 0}) =>
+          origin + Offset(h.ctx.xOf(i) + dx, h.ctx.yOf(value));
+      // Both are up candles, but the default green is not used.
+      expect(await colorAt(tester, at(0, 20, dx: 8)), _down); // body
+      expect(await colorAt(tester, at(1, 20, dx: 8)), special);
+      // The stem does not follow colorOf: it is grey by default.
+      expect(await colorAt(tester, at(1, 36)), defaultStemColor);
     });
 
     testWidgets("TC-CANDLE-08 a still mouse follows the candles under it", (
@@ -693,6 +727,92 @@ void main() {
         origin + Offset(h.ctx.xOf(4), h.ctx.viewportHeight - 5),
       );
       expect(color, _histColor);
+    });
+
+    testWidgets("TC-HIST-04 colorOf colours each bar by its datum", (
+      tester,
+    ) async {
+      // 0: up, 1: no volume (not drawn), 2: down, 3: unchanged, so up.
+      const closes = [12.0, 8.0, 8.0, 10.0];
+      final h = await _pump(
+        tester,
+        () => [
+          HistogramLayer<int>(
+            valueOf: (i) => i == 1 ? 0 : 5,
+            color: _histColor,
+            colorOf: upDownColor(
+              openOf: (i) => 10,
+              closeOf: (i) => closes[i],
+              upColor: _up,
+              downColor: _down,
+            ),
+          ),
+        ],
+        count: 4,
+        slotExtent: 20,
+      );
+      expect(paintedBarColors(tester), [_up, _down, _up]);
+      final origin = tester.getTopLeft(_chartFinder);
+      Offset bar(int i) =>
+          origin + Offset(h.ctx.xOf(i), h.ctx.viewportHeight - 5);
+      expect(await colorAt(tester, bar(0)), _up);
+      expect(await colorAt(tester, bar(2)), _down);
+      // The stripe keeps the layer's own colour.
+      expect(_boxes(_histColor.withValues(alpha: 0.3)), findsOneWidget);
+    });
+
+    testWidgets("TC-HIST-05 without a color there is no stripe", (
+      tester,
+    ) async {
+      final stripes = find.descendant(
+        of: _chartFinder,
+        matching: find.byType(ColoredBox),
+      );
+      Future<void> pump(Color? color) => _pump(
+        tester,
+        () => [
+          HistogramLayer<int>(
+            valueOf: (i) => 5,
+            color: color,
+            colorOf: (_) => _up,
+          ),
+        ],
+        count: 4,
+      );
+      await pump(_histColor);
+      expect(stripes, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await pump(null);
+      expect(stripes, findsNothing);
+      expect(paintedBarColors(tester), [_up, _up, _up, _up]);
+    });
+
+    test("TC-HIST-05b the bars need a color or a colorOf", () {
+      expect(
+        () => HistogramLayer<int>(valueOf: (i) => 5, color: null),
+        throwsAssertionError,
+      );
+    });
+
+    testWidgets("TC-HIST-04b a new resolver repaints the bars", (tester) async {
+      var color = _up;
+      final h = await _pump(
+        tester,
+        () => [HistogramLayer<int>(valueOf: (i) => 5, colorOf: (_) => color)],
+        count: 4,
+      );
+      expect(paintedBarColors(tester).toSet(), {_up});
+      color = _down;
+      await tester.pumpWidget(h.app(intSeries(0, 4)));
+      await tester.pump();
+      expect(paintedBarColors(tester).toSet(), {_down});
+    });
+
+    test("upDownColor is green for up and unchanged, red for down", () {
+      final colorOf = upDownColor<double>(openOf: (_) => 10, closeOf: (c) => c);
+      expect(colorOf(11), const Color(0xFF22C55E));
+      expect(colorOf(10), const Color(0xFF22C55E));
+      expect(colorOf(9), const Color(0xFFEF4444));
     });
 
     testWidgets("TC-HIST-03 tap reports the index; hover enter and exit", (

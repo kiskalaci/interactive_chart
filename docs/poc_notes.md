@@ -61,10 +61,11 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   never changes the mark set, quantised slot extent so a pinch doesn't
   flicker it, and projection into the overscroll region with modal-interval
   inference and weekend skipping.
-- **Layers** (§8) — `GridLayer`, `LineLayer`, `CandleLayer`, `HistogramLayer`,
+- **Layers** (§8) — `GridLayer`, `LineLayer`, `CandleLayer`, `OhlcLayer`, `HistogramLayer`,
   `CrosshairLayer`, `PriceTagLayer`, `EventLayer`, each declaring (or opting out of) autoscale extent
   contribution. Each layer returns a widget, so layers compose with the rest
-  of Flutter. `CandleLayer` and `HistogramLayer` paint all their items in one
+  of Flutter. `CandleLayer`, `OhlcLayer` (both on the internal
+  `OhlcSeriesLayer`) and `HistogramLayer` paint all their items in one
   `CustomPainter` (`lib/src/painting/shape_painters.dart`), and `LineLayer`
   strokes each gap-free run of points as one path with round joins (no
   notches at sharp turns; a lone point between two gaps draws nothing).
@@ -136,7 +137,7 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   on each frame. A label centred on a mark outside the axis can never fit,
   so the labels shown are the same.
 - **Crosshair + readouts** (§9) — hover (desktop) / long-press-drag (touch) /
-  tap, value + time badges, projected-slot handling (time only, no value).
+  tap, value + time labels, projected-slot handling (time only, no value).
 - **Controller** (§10) — visible range, slot extent, autoscale toggle,
   highlighted index, jump-to-latest. `jumpToLatest({double? slotExtent})`
   optionally resets zoom to the given slot extent in the same step, which is
@@ -239,8 +240,8 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   widget to remember which card is open.
 - **Equal-weight time marks are tie-broken by index**, so labels are stable
   when data is appended or the zoom changes.
-- **The crosshair time badge shows the time of day** and can be formatted with
-  `CrosshairLayer.timeFormatter`; badges are kept inside the viewport.
+- **The crosshair's labels come from slot builders**; `CrosshairBadge.formatTime`
+  shows the time of day. Labels are kept inside the viewport.
 - **Touch crosshair** (tap, long press and drag) uses raw pointer events and
   works anywhere in the viewport without delaying pan or pinch.
 - **The latest-point marker keeps its state** across pans, zooms and appends.
@@ -535,8 +536,8 @@ spans `value ± 0.5` before padding.
 | ID | Case | Expected | Lvl | Pri |
 |---|---|---|---|---|
 | TC-SCALE-01 | ✅ Autoscale uses only the visible range (R-SCALE-8) | Extent equals min/max of contributing layers over visible indices, plus 5 % padding | W | P0 |
-| TC-SCALE-02 | ✅ Layers that opt out (`GridLayer`, `HistogramLayer` default, `LineLayer(contributesToExtent: false)`) | Excluded from extent | U | P0 |
-| TC-SCALE-03 | ✅ `HistogramLayer(contributesToExtent: true)` | Contributes `(0, max)` | U | P1 |
+| TC-SCALE-02 | ✅ Layers that opt out (`GridLayer`, `HistogramLayer`, `LineLayer(contributesToExtent: false)`) | Excluded from extent | U | P0 |
+| TC-SCALE-03 | ✅ `HistogramLayer` with autoscale on (`reservedBottomFraction`, R-SCALE-9); `test/histogram_strip_test.dart` | Candles, lines and a line's shading stay above the tallest strip; a manual extent ignores it | W | P1 |
 | TC-SCALE-04 | ✅ Degenerate extent: all visible values equal, or one datum (R-SCALE-11) | Extent is value ± 0.5 before padding; no divide-by-zero | U | P0 |
 | TC-SCALE-05 | ✅ No contributing layer has data in range | Extent falls back to `0..1` | U | P1 |
 | TC-SCALE-06 | ✅ Pan within the same index range (R-SCALE-10) | Autoscale is not recomputed | W | P1 |
@@ -680,15 +681,24 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-LAYER-02 | ✅ Only visible slots are built (R-PERF-2) | Number of child widgets per layer is O(visible slots), not O(data length) | W | P0 |
 | TC-LAYER-03 | ✅ Custom `ChartLayer` subclass | Receives size, context and data; its `extentFor` feeds autoscale | W | P1 |
 | TC-GRID-01 | ✅ `GridLayer` | One line per value tick, at `yOf(tick)`, in the configured colour | W, G | P1 |
-| TC-CANDLE-01 | ✅ Up vs down candles (`close >= open` is up) | `upColor` / `downColor`; `close == open` counts as up | W | P0 |
+| TC-CANDLE-01 | ✅ Up vs down candles (`close >= open` is up) | Green / red without a `colorOf`; `close == open` counts as up | W | P0 |
 | TC-CANDLE-02 | ✅ Body width | `max(minBodyWidth, slotExtent × bodyWidthRatio)`; a flat candle body is at least 1 px tall | W | P1 |
 | TC-CANDLE-03 | ✅ Slot extent < 2 px | Body collapses to a 1 px line | W | P2 |
 | TC-CANDLE-04 | ✅ Wick spans high to low | Pixel-correct | G | P1 |
 | TC-CANDLE-05 | ✅ Any OHLC value is NaN | Candle skipped; extent ignores it | W | P0 |
 | TC-CANDLE-06 | ✅ `onTap` / `onHover` | Tap reports the index; hover enter reports the index, exit reports `null` | W | P0 |
+| TC-CANDLE-10 | ✅ `colorOf` / `colorOfStem` | Each body and each wick has its resolved colour instead of the default green or red body and grey wick. A merged candle is resolved by its last datum | W | P1 |
+| TC-OHLC-01 | ✅ `OhlcLayer` | Stem from low to high, open tick on the left, close tick on the right, all in the `colorOfStem` colour | W | P0 |
+| TC-OHLC-02 | ✅ No `colorOfStem` | Every bar is grey, up or down | W | P1 |
+| TC-OHLC-03 | ✅ Any OHLC value is not finite | Bar skipped | W | P0 |
+| TC-OHLC-04 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P0 |
+| TC-OHLC-05 | ✅ Below a pixel per slot | One bar per pixel column, without ticks, resolved by its last datum | W | P1 |
+| TC-OHLC-06 | ✅ Device pixel ratios 1 to 3 | Stem and ticks on physical pixels, touching, ticks equally long; a flat bar is still visible | U | P1 |
 | TC-HIST-01 | ✅ Bars scale to the local maximum within the visible range; strip height is `heightFraction` of the viewport | Tallest visible bar fills the strip | W | P0 |
 | TC-HIST-02 | ✅ All visible values ≤ 0 or NaN | Nothing drawn | W | P1 |
 | TC-HIST-03 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P1 |
+| TC-HIST-04 | ✅ `colorOf`, with `upDownColor` | Each bar has the resolved colour; the stripe above the strip keeps `color`. A merged bar is resolved by its tallest datum | W | P1 |
+| TC-HIST-05 | ✅ `color: null` | No stripe; the bars are drawn in their `colorOf` colours. Without a `colorOf` either, the constructor asserts | W | P1 |
 | TC-LINE-01 | ✅ Segments between consecutive finite points | One segment per pair; correct start, length and angle | W | P0 |
 | TC-LINE-02 | ✅ NaN in the middle of the series (R-DATA-8) | Line breaks; no segment across the gap | W | P0 |
 | TC-LINE-03 | ✅ `fill: true` | A gradient under the line: strongest (`fillTopOpacity`, 0.4) at the highest point of the line in view, fading to `fillBottomOpacity` (0) at the bottom of the viewport; nothing above the line; checked on rendered pixels | W | P2 |
@@ -718,8 +728,8 @@ Implemented in `test/crosshair_test.dart` (TC-CROSS-06 is in
 `test/known_gaps_test.dart`). Bugs found and fixed:
 
 - The time badge showed only the date, so every intraday bar read the same.
-  It now shows the time of day too (seconds only when non-zero), and
-  `CrosshairLayer.timeFormatter` overrides it (R-TIME-16).
+  `CrosshairBadge.formatTime` shows the time of day too (seconds only when
+  non-zero) (R-TIME-16).
 - Badges were clipped by the viewport at its edges. They are now pulled back
   inside it.
 - Touch tap and long press only registered over a drawn element, because the
@@ -745,9 +755,14 @@ highlights slot 0.
 | TC-CROSS-05 | ✅ Hover over a projected slot (R-TIME-29) | Time badge only, using the projected time; no value line or badge | W | P0 |
 | TC-CROSS-06 | ✅ (fixed) `onIndexHighlighted` over a projected slot | Spec: reports `null`. Current code reports the raw projected index | W | P1 |
 | TC-CROSS-07 | ✅ `crosshairEnabled: false` | No crosshair on hover, tap or long-press | W | P0 |
-| TC-CROSS-08 | ✅ `CrosshairLayer` without `valueOf` / `timeOf` | Missing badges are omitted; no exception | W | P1 |
+| TC-CROSS-08 | ✅ `CrosshairLayer` without `valueOf` or builders | Only the lines there are data for; no exception | W | P1 |
 | TC-CROSS-09 | ✅ Hover left of the first slot | Highlight cleared | W | P2 |
 | TC-CROSS-10 | ✅ Badges near viewport edges | Badges are not clipped | W, G | P1 |
+| TC-CROSS-11 | ✅ `CrosshairSnapTo.free` | The horizontal line and value follow the pointer, also over projected slots; the vertical line snaps | W | P0 |
+| TC-CROSS-12 | ✅ Value and time on the axes, both placements | The labels are drawn on the axis, without rebuilding other layers | W | P0 |
+| TC-CROSS-13 | ✅ Four slot builders | Each gets the tick mark and value, and is placed at its end of a line; a null builder shows nothing | W | P1 |
+| TC-CROSS-14 | ✅ Dashed lines | As configured | U, W | P2 |
+| TC-CROSS-15 | ✅ Pan under a still mouse | The highlight follows the slot under the pointer | W | P1 |
 
 ### 10. Controller and callbacks (§10)
 

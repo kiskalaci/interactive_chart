@@ -27,8 +27,10 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 /// With [fill], the area under the line is shaded with a vertical gradient:
 /// strongest ([fillTopOpacity]) at the highest point of the line in view,
 /// fading to [fillBottomOpacity] (transparent by default) at the bottom of
-/// the viewport. It is a single canvas path per gap-free run of points, so a
-/// gap in the data leaves a gap in the shading too.
+/// the viewport, or while autoscale is on, at the top of a strip another layer
+/// reserves there (see [ChartLayer.reservedBottomFraction]). It is a single
+/// canvas path per gap-free run of points, so a gap in the data leaves a gap in
+/// the shading too.
 class LineLayer<T> extends ChartLayer<T> {
   const LineLayer({
     required this.valueOf,
@@ -64,7 +66,7 @@ class LineLayer<T> extends ChartLayer<T> {
   /// Only used when [fill] is true.
   final double fillTopOpacity;
 
-  /// Opacity of the fill at the bottom of the viewport, 0 to 1. Transparent
+  /// Opacity of the fill at its bottom edge, 0 to 1. Transparent
   /// by default. Only used when [fill] is true.
   final double fillBottomOpacity;
   final bool contributesToExtent;
@@ -120,6 +122,10 @@ class LineLayer<T> extends ChartLayer<T> {
     final fillTop = fill
         ? _highestVisibleY(size: size, ctx: ctx, data: data)
         : null;
+    // A line that is not autoscaled can dip into the reserved strip.
+    final fillBottom = contributesToExtent
+        ? size.height * (1 - ctx.reservedBottomFraction)
+        : size.height;
     final marker = _latestPointMarker(ctx, data);
 
     final line = BufferedLayer<_Line>(
@@ -132,6 +138,7 @@ class LineLayer<T> extends ChartLayer<T> {
         ctx.valueMax,
         size.height,
         fillTop,
+        fillBottom,
       ),
       compute: (start, end) => ctx.slotExtent < 1
           ? _columnLine(
@@ -155,6 +162,7 @@ class LineLayer<T> extends ChartLayer<T> {
             painter: _AreaFillPainter(
               runs: content.runs,
               top: fillTop,
+              bottom: fillBottom,
               color: color,
               topOpacity: fillTopOpacity,
               bottomOpacity: fillBottomOpacity,
@@ -375,6 +383,7 @@ class _AreaFillPainter extends CustomPainter {
   const _AreaFillPainter({
     required this.runs,
     required this.top,
+    required this.bottom,
     required this.color,
     required this.topOpacity,
     required this.bottomOpacity,
@@ -384,6 +393,9 @@ class _AreaFillPainter extends CustomPainter {
 
   /// Where the gradient starts: the highest point of the line in view.
   final double top;
+
+  /// Where the gradient and the shading end.
+  final double bottom;
   final Color color;
   final double topOpacity;
   final double bottomOpacity;
@@ -391,7 +403,7 @@ class _AreaFillPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // Keeps the gradient well defined when the line sits on the bottom edge.
-    final bottom = math.max(size.height, top + 1);
+    final bottom = math.max(this.bottom, top + 1);
     final fill = Paint()
       ..shader = ui.Gradient.linear(Offset(0, top), Offset(0, bottom), [
         color.withValues(alpha: topOpacity),
@@ -420,6 +432,7 @@ class _AreaFillPainter extends CustomPainter {
   bool shouldRepaint(_AreaFillPainter old) =>
       !identical(old.runs, runs) ||
       old.top != top ||
+      old.bottom != bottom ||
       old.color != color ||
       old.topOpacity != topOpacity ||
       old.bottomOpacity != bottomOpacity;

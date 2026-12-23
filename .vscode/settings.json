@@ -3,6 +3,14 @@
     "saropaLints.tier": "essential",
     "saropaLints.enabled": true,
     "saropaLints.lspServer.enabled": true,
+    "dart.analysisExcludedFolders": [
+        ".dart_tool",
+        ".widget_preview",
+        "build",
+        "coverage",
+        "docs",
+        "reports"
+    ],
     "files.watcherExclude": {
         "**/*.hprof": true,
         "**/*.log": true,

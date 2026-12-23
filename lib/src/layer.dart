@@ -23,6 +23,15 @@ abstract class ChartLayer<T> {
     required int end,
   }) => null;
 
+  /// The share of the viewport's height, from the bottom, that this layer keeps
+  /// for itself, such as a strip of volume bars. While autoscale is on, the
+  /// value extent leaves the tallest such strip free, so the layers that
+  /// contribute to it are drawn above. A manual extent ignores it.
+  ///
+  /// Defaults to 0. A value of 1 or more leaves no room for the other layers
+  /// and is ignored too.
+  double get reservedBottomFraction => 0;
+
   Widget build({
     required Size size,
     required InteractiveChartContext ctx,
@@ -39,6 +48,20 @@ abstract class ChartLayer<T> {
   /// draws something for the highlighted slot must override it, or it will
   /// not follow the crosshair.
   bool get dependsOnHighlight => false;
+
+  /// Whether [build] and the axis overlays read the pointer's position
+  /// (`ctx.pointer`), and must be rebuilt when it moves within a slot. Defaults
+  /// to false.
+  bool get dependsOnPointer => false;
+
+  /// Like [buildValueAxisOverlay], on the time-axis gutter. `ctx.xOf` maps a
+  /// slot to an x inside it. Not called when the chart has no time axis.
+  // ignore: saropa_lints/prefer_static_method, saropa_lints/function_always_returns_null -- overridable defaults
+  Widget? buildTimeAxisOverlay({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) => null;
 
   /// Optional content painted on top of the value-axis gutter, e.g. a price
   /// tag. [size] is the gutter's own size (its width by the viewport's

@@ -79,7 +79,7 @@ void main() {
       final h = await _pump(tester, [
         plain,
         LineLayer<int>(valueOf: (i) => 10.0 + i % 7),
-        CrosshairLayer<int>(valueOf: (i) => 10.0 + i % 7, timeOf: minuteTime),
+        CrosshairLayer<int>(valueOf: (i) => 10.0 + i % 7),
       ]);
       final builds = plain.builds;
       final paints = plain.paints;
@@ -106,11 +106,7 @@ void main() {
     testWidgets("the crosshair still follows the pointer", (tester) async {
       const lineColor = Color(0xFF0A0B0C);
       final h = await _pump(tester, [
-        CrosshairLayer<int>(
-          valueOf: (i) => 10.0 + i % 7,
-          timeOf: minuteTime,
-          lineColor: lineColor,
-        ),
+        CrosshairLayer<int>(valueOf: (i) => 10.0 + i % 7, lineColor: lineColor),
       ]);
       final vertical = find.byWidgetPredicate(
         (w) => w is ColoredBox && w.color == lineColor,

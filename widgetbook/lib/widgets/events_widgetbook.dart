@@ -3,6 +3,7 @@ import "package:material_ui/material_ui.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
+import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
@@ -138,7 +139,7 @@ class _ChartEventsDemo extends StatelessWidget {
         timeOf: (c) => c.time,
         initialAnchor: ChartAnchor.right,
         initialSlotExtent: initialSlotExtent,
-        valueAxis: const ValueAxisConfig(),
+        valueAxis: const ValueAxisConfig(minWidth: 64),
         timeAxis: const TimeAxisConfig(formatter: formatTimeMark),
         layers: [
           const GridLayer<Candle>(),
@@ -146,18 +147,20 @@ class _ChartEventsDemo extends StatelessWidget {
             heightFraction: _histogramFraction,
             valueOf: (c) => c.volume,
             color: colors.blue.withValues(alpha: 0.4),
+            colorOf: (c) => (c.close >= c.open ? colors.green : colors.red)
+                .withValues(alpha: 0.4),
           ),
           CandleLayer<Candle>(
             openOf: (c) => c.open,
             highOf: (c) => c.high,
             lowOf: (c) => c.low,
             closeOf: (c) => c.close,
-            upColor: colors.green,
-            downColor: colors.red,
+            colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
           ),
           CrosshairLayer<Candle>(
             valueOf: (c) => c.close,
-            timeOf: (c) => c.time,
+            rightBuilder: valueLabel(),
+            bottomBuilder: timeLabel(),
           ),
           // Last, so the icons and the card are drawn above everything else.
           EventLayer<Candle>(

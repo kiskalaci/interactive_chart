@@ -1,5 +1,7 @@
 // Reads what the painted layers draw: their geometry (from the painters) and
 // the rendered pixels.
+import "dart:typed_data";
+
 import "package:flutter/rendering.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -38,9 +40,26 @@ List<CandleShape> paintedCandles(WidgetTester tester) => [
         CandleShape(
           index: c.index,
           lastIndex: c.lastIndex,
-          up: c.up,
+          color: c.color,
+          stemColor: c.stemColor,
           wick: c.wick.shift(Offset(dx, 0)),
           body: c.body.shift(Offset(dx, 0)),
+        ),
+];
+
+/// The painted OHLC bars, in viewport coordinates.
+List<OhlcShape> paintedOhlcBars(WidgetTester tester) => [
+  for (final (p, dx) in _painters(tester))
+    if (p is OhlcPainter)
+      for (final b in p.bars)
+        OhlcShape(
+          index: b.index,
+          lastIndex: b.lastIndex,
+          color: b.color,
+          wick: b.wick.shift(Offset(dx, 0)),
+          openY: b.openY,
+          closeY: b.closeY,
+          width: b.width,
         ),
 ];
 
@@ -49,6 +68,13 @@ List<Rect> paintedBars(WidgetTester tester) => [
   for (final (p, dx) in _painters(tester))
     if (p is BarPainter)
       for (final r in p.bars) r.shift(Offset(dx, 0)),
+];
+
+/// The colour of each of [paintedBars].
+List<Color> paintedBarColors(WidgetTester tester) => [
+  for (final (p, _) in _painters(tester))
+    if (p is BarPainter)
+      for (var k = 0; k < p.bars.length; k++) p.colors?[k] ?? p.color,
 ];
 
 /// The gap-free runs of points of every painted line, in viewport
@@ -73,6 +99,33 @@ int paintedLineSegments(WidgetTester tester) => [
 /// The colour of the pixel at [at] (logical screen coordinates) of the
 /// rendered app.
 Future<Color> colorAt(WidgetTester tester, Offset at) async {
+  final (data, width) = await _screenshot(tester);
+  final i = (at.dy.floor() * width + at.dx.floor()) * 4;
+  return Color.fromARGB(
+    data.getUint8(i + 3),
+    data.getUint8(i),
+    data.getUint8(i + 1),
+    data.getUint8(i + 2),
+  );
+}
+
+/// How many pixels inside [area] (logical screen coordinates) of the rendered
+/// app are not fully transparent.
+Future<int> paintedPixelsIn(WidgetTester tester, Rect area) async {
+  final (data, width) = await _screenshot(tester);
+  var painted = 0;
+  for (var y = area.top.ceil(); y < area.bottom.floor(); y++) {
+    for (var x = area.left.ceil(); x < area.right.floor(); x++) {
+      if (data.getUint8((y * width + x) * 4 + 3) != 0) {
+        painted++;
+      }
+    }
+  }
+  return painted;
+}
+
+/// The rendered app as RGBA bytes, one pixel per logical pixel, and its width.
+Future<(ByteData, int)> _screenshot(WidgetTester tester) async {
   final boundary = tester.renderObject<RenderRepaintBoundary>(
     find.byType(RepaintBoundary).first,
   );
@@ -83,12 +136,5 @@ Future<Color> colorAt(WidgetTester tester, Offset at) async {
     image.dispose();
     return (data!, width);
   });
-  final (data, width) = bytes!;
-  final i = (at.dy.floor() * width + at.dx.floor()) * 4;
-  return Color.fromARGB(
-    data.getUint8(i + 3),
-    data.getUint8(i),
-    data.getUint8(i + 1),
-    data.getUint8(i + 2),
-  );
+  return bytes!;
 }

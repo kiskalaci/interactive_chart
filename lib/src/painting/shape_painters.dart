@@ -3,64 +3,92 @@ import "dart:math" as math;
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
 
-/// The geometry of one painted candle, in the layer's coordinates.
+/// The geometry of what a layer paints for one datum, in the layer's
+/// coordinates.
 @immutable
-class CandleShape {
-  const CandleShape({
-    required this.index,
-    required this.up,
-    required this.wick,
-    required this.body,
-    int? lastIndex,
-  }) : lastIndex = lastIndex ?? index;
+abstract class SeriesShape {
+  const SeriesShape({required this.index, required this.wick, int? lastIndex})
+    : lastIndex = lastIndex ?? index;
 
   /// The datum's index, or the first one's when zoomed out so far that one
-  /// candle stands for several.
+  /// shape stands for several.
   final int index;
 
-  /// The last datum the candle stands for: [index] unless zoomed out past a
+  /// The last datum the shape stands for: [index] unless zoomed out past a
   /// pixel per slot.
   final int lastIndex;
 
-  /// Whether the candle closed at or above its open.
-  final bool up;
-
   /// The 1 px line from high to low.
   final Rect wick;
+}
+
+/// One painted candle.
+class CandleShape extends SeriesShape {
+  const CandleShape({
+    required super.index,
+    required this.color,
+    required this.stemColor,
+    required super.wick,
+    required this.body,
+    super.lastIndex,
+  });
+
+  /// The colour of the body.
+  final Color color;
+
+  /// The colour of the wick.
+  final Color stemColor;
 
   /// Open to close: at least 1 px tall, and 1 px wide on a very thin slot.
   final Rect body;
 }
 
-/// Paints [candles]: every wick and body as a rectangle in its candle's
+/// One painted OHLC bar. Its stem is the [wick].
+class OhlcShape extends SeriesShape {
+  const OhlcShape({
+    required super.index,
+    required this.color,
+    required super.wick,
+    required this.openY,
+    required this.closeY,
+    required this.width,
+    super.lastIndex,
+  });
+
+  /// The colour of the stem and both ticks.
+  final Color color;
+
+  /// The y of the tick to the left of the stem.
+  final double openY;
+
+  /// The y of the tick to the right of the stem.
+  final double closeY;
+
+  /// From the end of one tick to the end of the other. The stem's own width
+  /// when there is no room for ticks.
+  final double width;
+}
+
+/// Paints [candles]: every wick and body as a rectangle in its own
 /// colour, in one picture instead of a widget per candle.
 ///
 /// They are drawn on physical pixels ([devicePixelRatio]): every wick and every
 /// body of a zoom level is equally wide, and a wick sits exactly in the middle
 /// of its body. [candles] keep their exact geometry.
 class CandlePainter extends CustomPainter {
-  const CandlePainter({
-    required this.candles,
-    required this.upColor,
-    required this.downColor,
-    this.devicePixelRatio = 1,
-  });
+  const CandlePainter({required this.candles, this.devicePixelRatio = 1});
 
   final List<CandleShape> candles;
-  final Color upColor;
-  final Color downColor;
   final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final up = Paint()..color = upColor;
-    final down = Paint()..color = downColor;
+    final fill = Paint();
     for (final candle in candles) {
-      final fill = candle.up ? up : down;
       final (wick, body) = snapped(candle);
       canvas
-        ..drawRect(wick, fill)
-        ..drawRect(body, fill);
+        ..drawRect(wick, fill..color = candle.stemColor)
+        ..drawRect(body, fill..color = candle.color);
     }
   }
 
@@ -97,29 +125,101 @@ class CandlePainter extends CustomPainter {
   @override
   bool shouldRepaint(CandlePainter old) =>
       !identical(old.candles, candles) ||
-      old.upColor != upColor ||
-      old.downColor != downColor ||
       old.devicePixelRatio != devicePixelRatio;
 }
 
-/// Paints [bars] as rectangles of one [color], in one picture, on physical
-/// pixels ([devicePixelRatio]) and all equally wide. [bars] keep their exact
-/// geometry.
+/// Paints [bars]: a stem with a tick to the left at the open and one to the
+/// right at the close, in one picture.
+///
+/// They are drawn on physical pixels ([devicePixelRatio]): stems and ticks of a
+/// zoom level are all equally thick, and both ticks equally long. [bars] keep
+/// their exact geometry.
+class OhlcPainter extends CustomPainter {
+  const OhlcPainter({required this.bars, this.devicePixelRatio = 1});
+
+  final List<OhlcShape> bars;
+  final double devicePixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint();
+    for (final bar in bars) {
+      fill.color = bar.color;
+      final (stem, open, close) = snapped(bar);
+      canvas.drawRect(stem, fill);
+      if (open.width > 0) {
+        canvas
+          ..drawRect(open, fill)
+          ..drawRect(close, fill);
+      }
+    }
+  }
+
+  /// The stem, open tick and close tick of [bar] as they are drawn. The ticks
+  /// have no width when there is no room for a whole pixel. They touch the
+  /// stem without overlapping it, so a translucent colour stays even.
+  (Rect, Rect, Rect) snapped(OhlcShape bar) {
+    final dpr = devicePixelRatio;
+    final linePx = math.max(1, (bar.wick.width * dpr).floor());
+    final tickPx = math.max(0, ((bar.width * dpr).floor() - linePx) ~/ 2);
+    final line = linePx / dpr;
+    final tick = tickPx / dpr;
+    // Bars without ticks can touch: snap their shared edges.
+    final stem = bar.width <= bar.wick.width
+        ? snapRectEdges(bar.wick, dpr)
+        : snapRectCentred(bar.wick, devicePixelRatio: dpr, widthPx: linePx);
+    final openTop = snapToPixel(bar.openY - line / 2, dpr);
+    final closeTop = snapToPixel(bar.closeY - line / 2, dpr);
+    return (
+      // Long enough to meet a tick at its very end, and for a flat bar to show.
+      Rect.fromLTRB(
+        stem.left,
+        math.min(stem.top, math.min(openTop, closeTop)),
+        stem.right,
+        math.max(stem.bottom, math.max(openTop, closeTop) + line),
+      ),
+      Rect.fromLTWH(stem.left - tick, openTop, tick, line),
+      Rect.fromLTWH(stem.right, closeTop, tick, line),
+    );
+  }
+
+  /// Painting only: a layer's taps and hovers go through its hit region.
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(OhlcPainter old) =>
+      !identical(old.bars, bars) || old.devicePixelRatio != devicePixelRatio;
+}
+
+/// Paints [bars] as rectangles of one [color], or each in its own of [colors],
+/// in one picture, on physical pixels ([devicePixelRatio]) and all equally
+/// wide. [bars] keep their exact geometry.
 class BarPainter extends CustomPainter {
   const BarPainter({
     required this.bars,
     required this.color,
+    this.colors,
     this.devicePixelRatio = 1,
   });
 
   final List<Rect> bars;
+
+  /// The colour of every bar when [colors] is null.
   final Color color;
+
+  /// The colour of each of [bars], in the same order.
+  final List<Color>? colors;
   final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final fill = Paint()..color = color;
-    for (final bar in bars) {
+    final colors = this.colors;
+    for (final (k, bar) in bars.indexed) {
+      if (colors != null) {
+        fill.color = colors[k];
+      }
       canvas.drawRect(snapped(bar), fill);
     }
   }
@@ -141,6 +241,7 @@ class BarPainter extends CustomPainter {
   @override
   bool shouldRepaint(BarPainter old) =>
       !identical(old.bars, bars) ||
+      !identical(old.colors, colors) ||
       old.color != color ||
       old.devicePixelRatio != devicePixelRatio;
 }
@@ -191,4 +292,60 @@ class LinePainter extends CustomPainter {
       !identical(old.runs, runs) ||
       old.color != color ||
       old.strokeWidth != strokeWidth;
+}
+
+/// Paints a dashed line along the longer side of its box, on physical pixels
+/// ([devicePixelRatio]).
+class DashedLinePainter extends CustomPainter {
+  const DashedLinePainter({
+    required this.color,
+    required this.dashLength,
+    required this.dashGap,
+    this.devicePixelRatio = 1,
+  });
+
+  final Color color;
+  final double dashLength;
+  final double dashGap;
+  final double devicePixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()..color = color;
+    for (final dash in dashes(size)) {
+      canvas.drawRect(dash, fill);
+    }
+  }
+
+  /// The dashes of a line filling [size], as they are drawn.
+  List<Rect> dashes(Size size) {
+    final horizontal = size.width >= size.height;
+    final length = horizontal ? size.width : size.height;
+    final rects = <Rect>[];
+    // A dash of no length would never reach the end.
+    final step = math.max(1 / devicePixelRatio, dashLength + dashGap);
+    for (var from = 0.0; from < length; from += step) {
+      final to = math.min(length, from + dashLength);
+      rects.add(
+        snapRectEdges(
+          horizontal
+              ? Rect.fromLTRB(from, 0, to, size.height)
+              : Rect.fromLTRB(0, from, size.width, to),
+          devicePixelRatio,
+        ),
+      );
+    }
+    return rects;
+  }
+
+  /// Painting only, like the other painters here.
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(DashedLinePainter old) =>
+      old.color != color ||
+      old.dashLength != dashLength ||
+      old.dashGap != dashGap ||
+      old.devicePixelRatio != devicePixelRatio;
 }

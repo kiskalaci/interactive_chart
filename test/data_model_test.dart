@@ -75,7 +75,7 @@ void main() {
             latestPointBuilder: (_, _, _) =>
                 const SizedBox.square(dimension: 4),
           ),
-          CrosshairLayer(valueOf: (d) => d.price, timeOf: (d) => d.time),
+          CrosshairLayer(valueOf: (d) => d.price),
         ],
       );
       await tester.pumpWidget(h.app(const []));

@@ -5,6 +5,7 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/chart_context.dart";
 
 import "chart_harness.dart";
+import "crosshair_labels.dart";
 
 /// Implements the documented paging pattern on top of the chart: the load
 /// threshold, an in-flight guard and an exhausted latch, driven from
@@ -220,8 +221,8 @@ class LiveHostState extends State<LiveHost> {
             if (widget.crosshair)
               CrosshairLayer<LiveBar>(
                 valueOf: (b) => b.close,
-                timeOf: (b) => b.time,
-                labelBackground: const Color(0xFF222BBB),
+                rightBuilder: valueLabel(background: const Color(0xFF222BBB)),
+                bottomBuilder: timeLabel(background: const Color(0xFF222BBB)),
               ),
             ContextProbe<LiveBar>((c) => ctx = c),
           ],

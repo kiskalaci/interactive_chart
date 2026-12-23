@@ -1,6 +1,7 @@
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/painting/anchored_layout.dart";
 import "package:interactive_chart/src/painting/label_sizes.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 
@@ -97,7 +98,7 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     }
     return IgnorePointer(
       child: CustomSingleChildLayout(
-        delegate: _TagLayoutDelegate(centerY: ctx.snap(ctx.yOf(value))),
+        delegate: ValueTagLayoutDelegate(centerY: ctx.snap(ctx.yOf(value))),
         child: Container(
           padding: _tagPadding,
           color: tagColor,
@@ -131,28 +132,4 @@ class PriceTagLayer<T> extends ChartLayer<T> {
         .width;
     return width + _tagPadding.horizontal;
   }
-}
-
-/// Stretches the tag across the gutter and centres it on [centerY], pulled
-/// back inside the gutter so it is never clipped at the top or bottom.
-class _TagLayoutDelegate extends SingleChildLayoutDelegate {
-  const _TagLayoutDelegate({required this.centerY});
-
-  final double centerY;
-
-  @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        minWidth: constraints.maxWidth,
-        maxWidth: constraints.maxWidth,
-      );
-
-  @override
-  Offset getPositionForChild(Size size, Size childSize) {
-    final maxTop = (size.height - childSize.height).clamp(0.0, double.infinity);
-    return Offset(0, (centerY - childSize.height / 2).clamp(0.0, maxTop));
-  }
-
-  @override
-  bool shouldRelayout(_TagLayoutDelegate old) => old.centerY != centerY;
 }

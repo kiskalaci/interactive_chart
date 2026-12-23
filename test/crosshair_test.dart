@@ -6,6 +6,7 @@ import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 
 import "support/chart_harness.dart";
+import "support/crosshair_labels.dart";
 import "support/variants.dart";
 
 const _lineColor = Color(0xFF111AAA);
@@ -13,15 +14,11 @@ const _badgeColor = Color(0xFF222BBB);
 
 final _chartFinder = find.byType(InteractiveChart<int>);
 
-CrosshairLayer<int> _crosshair({
-  bool withValue = true,
-  bool withTime = true,
-  DateTime Function(int)? timeOf,
-}) => CrosshairLayer<int>(
+CrosshairLayer<int> _crosshair({bool withValue = true}) => CrosshairLayer<int>(
   valueOf: withValue ? (i) => 100.0 + i % 20 : null,
-  timeOf: withTime ? (timeOf ?? minuteTime) : null,
   lineColor: _lineColor,
-  labelBackground: _badgeColor,
+  rightBuilder: valueLabel(background: _badgeColor),
+  bottomBuilder: timeLabel(background: _badgeColor),
 );
 
 ChartHarness<int> _chart({
@@ -37,7 +34,7 @@ ChartHarness<int> _chart({
   timeAxis: null,
   layers: () => [
     LineLayer<int>(valueOf: (i) => 100.0 + i % 20),
-    crosshair ?? _crosshair(timeOf: timeOf),
+    crosshair ?? _crosshair(),
   ],
 );
 
@@ -66,7 +63,7 @@ Finder get _lines => find.byWidgetPredicate(
 );
 
 Finder get _badges => find.byWidgetPredicate(
-  (w) => w is Container && w.color == _badgeColor,
+  (w) => w is CrosshairBadge && w.background == _badgeColor,
   description: "crosshair badge",
 );
 
@@ -168,21 +165,6 @@ void main() {
       await _hover(tester, _slotPoint(tester, h, 3));
       final time = _badgeTexts(tester).firstWhere((x) => x.contains("-"));
       expect(time, "2024-03-08");
-    });
-
-    testWidgets("a custom timeFormatter is used", (tester) async {
-      final h = await _pump(
-        tester,
-        crosshair: CrosshairLayer<int>(
-          valueOf: (i) => 100.0 + i % 20,
-          timeOf: minuteTime,
-          timeFormatter: (t) => "T=${t.minute}",
-          lineColor: _lineColor,
-          labelBackground: _badgeColor,
-        ),
-      );
-      await _hover(tester, _slotPoint(tester, h, 12));
-      expect(_badgeTexts(tester), contains("T=12"));
     });
   });
 
@@ -345,16 +327,16 @@ void main() {
     });
   });
 
-  group("TC-CROSS-08 a crosshair without valueOf or timeOf", () {
+  group("TC-CROSS-08 a crosshair without valueOf or builders", () {
     testWidgets("neither: just the vertical line", (tester) async {
       final h = await _pump(
         tester,
-        crosshair: _crosshair(withValue: false, withTime: false),
+        crosshair: const CrosshairLayer<int>(lineColor: _lineColor),
       );
       await _hover(tester, _slotPoint(tester, h, 12));
       expect(tester.takeException(), isNull);
       expect(_lines, findsOneWidget);
-      expect(_badges, findsNothing);
+      expect(find.byType(CrosshairBadge), findsNothing);
     });
 
     testWidgets("no valueOf: no horizontal line or value badge", (
@@ -364,13 +346,6 @@ void main() {
       await _hover(tester, _slotPoint(tester, h, 12));
       expect(_lines, findsOneWidget);
       expect(_badgeTexts(tester), hasLength(1)); // the time badge
-    });
-
-    testWidgets("no timeOf: no time badge", (tester) async {
-      final h = await _pump(tester, crosshair: _crosshair(withTime: false));
-      await _hover(tester, _slotPoint(tester, h, 12));
-      expect(_lines, findsNWidgets(2));
-      expect(_badgeTexts(tester), ["112.00"]);
     });
   });
 

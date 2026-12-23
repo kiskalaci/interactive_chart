@@ -1,5 +1,15 @@
 ## Unreleased
 
+* **Breaking:** `CrosshairLayer` draws only its lines unless given label builders. `timeOf`, `timeFormatter`, `labelStyle` and `labelBackground` are removed.
+* `CrosshairLayer`: `snapTo` (`snap` or `free`), dashed lines (`lineStyle`, `dashLength`, `dashGap`) and four slot builders (`leftBuilder`, `rightBuilder`, `topBuilder`, `bottomBuilder`) that get the highlighted `TickMark` and value. The ones on the sides of the axes draw on them. `CrosshairBadge` is a ready-made label, with `CrosshairBadge.formatTime` for times, and `truncateToDecimals` is exported. A still mouse now follows the slots under it on pan and zoom.
+* New `ChartLayer.buildTimeAxisOverlay` and `dependsOnPointer`, and `ValueAxisConfig.minWidth`.
+* While autoscale is on, candles, lines and the shading under a line stay above a `HistogramLayer`'s strip instead of being painted over its bars. With autoscale off nothing changes. Custom layers can reserve room at the bottom the same way with the new `ChartLayer.reservedBottomFraction`.
+* **Breaking:** `HistogramLayer.contributesToExtent` is removed. A histogram never affects autoscale: its bars are scaled to their own strip, so making room for them on the value axis only flattened the other series.
+* `HistogramLayer.color` can be null, which leaves out the stripe along the top of the strip. The bars then need a `colorOf`.
+* `OhlcLayer`: OHLC bars, a stem from low to high with a tick at the open (left) and at the close (right). `colorOfStem` picks the colour of the whole bar per datum, grey by default, and `barWidthRatio` (0.7) sets its width. Taps, hovers and zooming far out work as in `CandleLayer`.
+* **Breaking:** `CandleLayer.upColor` and `downColor` are removed. Use `colorOf` instead, e.g. `colorOf: (c) => c.close >= c.open ? Colors.teal : Colors.pink`.
+* **Breaking:** candle stems (the wicks from low to high) are grey by default instead of following the body. The new `CandleLayer.colorOfStem` resolver picks their colour per datum; pass the same function as `colorOf` for the old look.
+* `CandleLayer.colorOf` and `HistogramLayer.colorOf`: optional resolvers that pick the colour of each candle body or bar from its datum. The new `upDownColor` helper makes one that is green when the datum closed at or above its open and red otherwise. Without a resolver, bodies and bars look the same as before.
 * The chart glides on when a touch, stylus or trackpad drag is let go while moving. Touching it, zooming or jumping stops it. New `momentumEnabled` (default true) switches it off; mouse drags never glide.
 * Candles, bars, the grid, the crosshair and the price line are drawn on physical pixels, so edges are crisp and candles keep an even width and spacing while panning. `xOf` follows the drawn position; positions of custom layers can use `ctx.snap`.
 * Zooming reselects the time marks only when the slot gap between labels changes, and reuses the marks of gaps already seen.

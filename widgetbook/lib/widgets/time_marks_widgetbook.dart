@@ -4,6 +4,7 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
+import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
@@ -120,7 +121,7 @@ class _TimeMarksDemo extends StatelessWidget {
         timeOf: (c) => c.time,
         initialAnchor: ChartAnchor.right,
         initialSlotExtent: initialSlotExtent,
-        valueAxis: ValueAxisConfig(placement: valueAxisPlacement),
+        valueAxis: ValueAxisConfig(placement: valueAxisPlacement, minWidth: 64),
         timeAxis: TimeAxisConfig(
           placement: timeAxisPlacement,
           formatter: showWeights
@@ -134,12 +135,22 @@ class _TimeMarksDemo extends StatelessWidget {
             highOf: (c) => c.high,
             lowOf: (c) => c.low,
             closeOf: (c) => c.close,
-            upColor: colors.green,
-            downColor: colors.red,
+            colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
           ),
           CrosshairLayer<Candle>(
             valueOf: (c) => c.close,
-            timeOf: (c) => c.time,
+            leftBuilder: valueAxisPlacement == ValueAxisPlacement.left
+                ? valueLabel()
+                : null,
+            rightBuilder: valueAxisPlacement == ValueAxisPlacement.right
+                ? valueLabel()
+                : null,
+            topBuilder: timeAxisPlacement == TimeAxisPlacement.top
+                ? timeLabel()
+                : null,
+            bottomBuilder: timeAxisPlacement == TimeAxisPlacement.bottom
+                ? timeLabel()
+                : null,
           ),
         ],
       ),

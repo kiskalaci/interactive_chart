@@ -257,6 +257,8 @@ Prepending renumbers every slot index, which touches three caches:
   (fractional, e.g. 5% top and bottom) so extremes are not flush to the edge.
 - **R-SCALE-9 [M]** A layer may opt out of extent contribution (e.g. a volume
   histogram drawn in its own sub-region must not compress the price scale).
+  Such a layer may reserve its sub-region at the bottom of the viewport;
+  autoscale then keeps the other series above it. A manual extent does not.
 - **R-SCALE-10 [M]** Autoscale must be recomputed only when the visible index
   range or the underlying data changes — not on every frame of a pan that stays
   within the same range.
@@ -335,7 +337,7 @@ InteractiveChart
 ├── ValueAxis     (optional; left or right)
 └── Viewport      (clipped, scrollable, zoomable)
     ├── GridLayer
-    ├── CandleLayer / OhlcBarLayer / AreaLayer / LineLayer / HistogramLayer
+    ├── CandleLayer / OhlcLayer / AreaLayer / LineLayer / HistogramLayer
     ├── IndicatorLayer…            (n of them, painted in order)
     └── CrosshairLayer             (topmost)
 ```
@@ -484,9 +486,9 @@ calendar boundary they cross. Zooming in admits progressively finer marks.
   everything else normal.
 - **R-TIME-15 [M]** A mark whose label would be clipped by the viewport edge or
   by an axis gutter is dropped rather than truncated or overlapped.
-- **R-TIME-16 [M]** The crosshair's time badge (R-INT-2) always shows the full
-  precision of the datum under the cursor, independent of the axis's chosen
-  weight — the hierarchy governs the axis only.
+- **R-TIME-16 [M]** A crosshair time label can show the full precision of the
+  datum under the cursor, independent of the axis's chosen weight — the
+  hierarchy governs the axis only.
 
 #### 7.3.4 Worked example (acceptance criterion)
 
@@ -561,8 +563,9 @@ most recent, most important data.
 - **R-TIME-28 [M]** Projected slots never contribute to autoscale (R-SCALE-8).
   Scrolling into empty space must not change the value extent.
 - **R-TIME-29 [M]** The crosshair over a projected slot shows the projected
-  **time** badge only — no value readout, no tooltip row for a datum that does
-  not exist. `onIndexHighlighted` reports `null`; a separate
+  **time** badge and no datum's value or tooltip row, as the datum does not
+  exist. A horizontal line that follows the pointer still shows the value under
+  the pointer. `onIndexHighlighted` reports `null`; a separate
   `onProjectedTimeHighlighted(DateTime)` carries the time for callers that want
   it. Hit-testing must never return a projected index where a datum index is
   expected.
@@ -619,7 +622,7 @@ boundary and so wins the month weight, replacing its day number.
   (plus a configurable cache extent of leading/trailing slots so paths and
   moving averages are continuous at the edges).
 - **R-LAYER-3 [M]** v1 ships: `GridLayer`, `LineLayer`, `AreaLayer`,
-  `CandleLayer`, `OhlcBarLayer`, `HistogramLayer` (volume), `CrosshairLayer`,
+  `CandleLayer`, `OhlcLayer`, `HistogramLayer` (volume), `CrosshairLayer`,
   `MarkerLayer`, `PriceTagLayer`, `EventLayer`.
   `EventLayer` marks dated financial events (dividends, earnings, revenue)
   with small icons at the day they happened on, above the bottom strip.
@@ -653,10 +656,12 @@ boundary and so wins the month weight, replacing its day number.
 ## 9. Interaction and readout
 
 - **R-INT-1 [M]** A crosshair follows the pointer on desktop and a long-press
-  drag on touch, snapping horizontally to the nearest slot centre and reading
-  the exact value at that slot.
-- **R-INT-2 [M]** The crosshair must project labelled badges onto whichever
-  axes are present, and must degrade gracefully when they are absent.
+  drag on touch. Its vertical line snaps to the nearest slot centre. Its
+  horizontal line snaps to the exact value at that slot by default, or follows
+  the pointer.
+- **R-INT-2 [M]** The crosshair must be able to project caller-supplied labels
+  onto whichever axes are present, and must degrade gracefully when they are
+  absent. Without them it draws only its lines.
 - **R-INT-3 [M]** A caller-supplied builder renders the tooltip/legend content
   for the highlighted index; the library positions it inside the viewport bounds
   and flips it to avoid the pointer and the viewport edges.
@@ -706,7 +711,7 @@ InteractiveChart<Candle>(
   ),                                  // nullable
   layers: [
     GridLayer(),
-    HistogramLayer(valueOf: (c) => c.volume, contributesToExtent: false),
+    HistogramLayer(valueOf: (c) => c.volume),
     CandleLayer(
       openOf:  (c) => c.open,
       highOf:  (c) => c.high,

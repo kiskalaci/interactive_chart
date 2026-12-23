@@ -7,6 +7,7 @@ import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/painting/up_down_color.dart";
 
 import "support/chart_harness.dart";
 import "support/painted.dart";
@@ -103,7 +104,7 @@ void main() {
         expect(c.wick.left, closeTo(col - h.ctx.scrollOffset, 1e-9));
         expect(c.wick.top, closeTo(h.ctx.yOf(high), 1e-9));
         expect(c.wick.bottom, closeTo(h.ctx.yOf(low), 1e-9));
-        expect(c.up, close >= open);
+        expect(c.color, close >= open ? defaultUpColor : defaultDownColor);
         expect(
           c.body.top,
           closeTo(math.min(h.ctx.yOf(open), h.ctx.yOf(close)), 1e-9),
@@ -145,6 +146,32 @@ void main() {
       expect(at12.lastIndex, 51); // 49 is skipped inside the column
     });
 
+    testWidgets("the resolvers are asked for the last candle of a column", (
+      tester,
+    ) async {
+      await _pump(
+        tester,
+        () => [
+          CandleLayer<int>(
+            openOf: (i) => 10,
+            closeOf: (i) => 12,
+            highOf: (i) => 13,
+            lowOf: (i) => 9,
+            colorOf: (i) => Color(0xFF000000 + i),
+            colorOfStem: (i) => Color(0xFF100000 + i),
+          ),
+        ],
+        count: 400,
+      );
+      final candles = paintedCandles(tester);
+      expect(candles, isNotEmpty);
+      for (final c in candles) {
+        expect(c.lastIndex, greaterThan(c.index));
+        expect(c.color, Color(0xFF000000 + c.lastIndex));
+        expect(c.stemColor, Color(0xFF100000 + c.lastIndex));
+      }
+    });
+
     testWidgets("at 1 px per slot and above, nothing is merged", (
       tester,
     ) async {
@@ -183,6 +210,27 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(taps, [41]);
     });
+  });
+
+  testWidgets("a merged histogram bar has the colour of its tallest datum", (
+    tester,
+  ) async {
+    // The third of every four slots, which share a pixel column, is tallest.
+    await _pump(
+      tester,
+      () => [
+        HistogramLayer<int>(
+          valueOf: (i) => i % 4 == 2 ? 20 : 10,
+          colorOf: (i) => Color(0xFF000000 + i),
+        ),
+      ],
+      count: 400,
+    );
+    final colors = paintedBarColors(tester);
+    expect(colors, hasLength(100));
+    for (final (column, color) in colors.indexed) {
+      expect(color, Color(0xFF000000 + column * 4 + 2));
+    }
   });
 
   group("line", () {
@@ -347,5 +395,5 @@ List<ChartLayer<int>> _candlesAnd() => [
   _candles(),
   const HistogramLayer<int>(valueOf: _wave),
   const LineLayer<int>(valueOf: _wave, fill: true),
-  const CrosshairLayer<int>(valueOf: _wave, timeOf: minuteTime),
+  const CrosshairLayer<int>(valueOf: _wave),
 ];

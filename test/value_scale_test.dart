@@ -1,5 +1,6 @@
 // Test plan section 3: value scale and autoscale (TC-SCALE-*).
-// TC-SCALE-07 and TC-SCALE-11 live in test/known_gaps_test.dart.
+// TC-SCALE-03 is in test/histogram_strip_test.dart, TC-SCALE-07 and
+// TC-SCALE-11 are in test/known_gaps_test.dart.
 // See docs/poc_notes.md.
 import "dart:math" as math;
 
@@ -127,7 +128,7 @@ void main() {
         isNull,
       );
     });
-    test("HistogramLayer by default", () {
+    test("HistogramLayer", () {
       expect(
         HistogramLayer<int>(
           valueOf: (i) => 1e9,
@@ -162,26 +163,6 @@ void main() {
       await tester.pumpWidget(h.app(intSeries(0, 50)));
       await tester.pumpAndSettle();
       expect(h.ctx.valueMax, lessThan(100));
-    });
-  });
-
-  group("TC-SCALE-03 histogram can opt in", () {
-    test("extent is (0, max) over the range", () {
-      final layer = HistogramLayer<int>(
-        valueOf: (i) => [4.0, 9.0, 2.0, 50.0][i],
-        contributesToExtent: true,
-      );
-      expect(layer.extentFor(data: [0, 1, 2, 3], start: 0, end: 3), (0, 9));
-      expect(layer.extentFor(data: [0, 1, 2, 3], start: 0, end: 4), (0, 50));
-    });
-
-    test("ignores NaN and infinity; all-gap range contributes nothing", () {
-      final layer = HistogramLayer<int>(
-        valueOf: (i) => [double.nan, double.infinity, 3.0][i],
-        contributesToExtent: true,
-      );
-      expect(layer.extentFor(data: [0, 1, 2], start: 0, end: 3), (0, 3));
-      expect(layer.extentFor(data: [0, 1, 2], start: 0, end: 2), isNull);
     });
   });
 

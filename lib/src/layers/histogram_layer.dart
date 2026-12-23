@@ -10,45 +10,49 @@ import "package:interactive_chart/src/typedefs/value_range.dart";
 import "package:interactive_chart/src/value_axis/block_extents.dart";
 
 /// A non-negative magnitude series (volume) drawn in its own bottom strip of
-/// the viewport, scaled to its own visible max. Opts out of autoscale by
-/// default (R-SCALE-9) — a volume histogram must not compress the price
-/// scale). A true stacked sub-pane (R-LAYOUT-4) is out of scope for this POC;
-/// this is a fixed-fraction overlay strip instead. The bars are painted in
+/// the viewport, scaled to its own visible max. Its values never affect
+/// autoscale (R-SCALE-9), but its strip does: while autoscale is on, the other
+/// series are scaled to stay above it. A true stacked sub-pane (R-LAYOUT-4) is
+/// out of scope for this POC. The bars are painted in
 /// one picture; [onTap] and [onHover] report the bar under the pointer
 /// through one hit region over the layer. A bar of zero or less is not drawn.
 /// Like `CandleLayer`, the bars are computed for a margin beyond the view, so
 /// a pan within it moves the painted bars instead of painting them again.
 /// Zoomed out past a pixel per slot, each pixel column gets one bar as tall
-/// as the tallest bar in it.
+/// as the tallest bar in it, in that bar's colour.
 class HistogramLayer<T> extends ChartLayer<T> {
   const HistogramLayer({
     required this.valueOf,
     this.color = const Color(0x803B82F6),
+    this.colorOf,
     this.heightFraction = 0.22,
-    this.contributesToExtent = false,
     this.onTap,
     this.onHover,
-  });
+  }) : assert(
+         color != null || colorOf != null,
+         "without a color, the bars need a colorOf",
+       );
 
   final double Function(T datum) valueOf;
-  final Color color;
+
+  /// Colour of the stripe along the top of the strip, drawn at 30 % opacity,
+  /// and of every bar when [colorOf] is null. Pass null to leave the stripe
+  /// out; the bars then need a [colorOf].
+  final Color? color;
+
+  /// The colour of a datum's bar, e.g. `upDownColor` for green and red volume
+  /// bars. Null (the default) paints every bar in [color].
+  final Color Function(T datum)? colorOf;
+
+  /// How tall the strip is, as a fraction of the viewport's height. Autoscale
+  /// keeps that much free, whether or not there are bars in view, so the other
+  /// series do not jump while panning.
   final double heightFraction;
-  final bool contributesToExtent;
   final void Function(int index)? onTap;
   final void Function(int? index)? onHover;
 
   @override
-  ValueRange? extentFor({
-    required List<T> data,
-    required int start,
-    required int end,
-  }) {
-    if (!contributesToExtent) {
-      return null;
-    }
-    final hi = _rangeOf(data: data, start: start, end: end)?.$2;
-    return hi == null ? null : (0, hi);
-  }
+  double get reservedBottomFraction => heightFraction;
 
   /// The lowest and highest finite value in `[start, end)`.
   ValueRange? _rangeOf({
@@ -93,6 +97,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final columns = ctx.slotExtent < 1;
 
     final interactive = onTap != null || onHover != null;
+    final color = this.color;
 
     return Stack(
       children: [
@@ -124,7 +129,9 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 key: null,
                 painter: BarPainter(
                   bars: content.rects,
-                  color: color,
+                  // Only read without a colorOf, and then it is not null.
+                  color: color ?? const Color(0x00000000),
+                  colors: content.colors,
                   devicePixelRatio: ctx.devicePixelRatio,
                 ),
               ),
@@ -153,14 +160,15 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 : null,
           ),
         ),
-        // Baseline so the strip reads as its own region.
-        Positioned(
-          left: 0,
-          top: ctx.snap(stripTop),
-          width: size.width,
-          height: 1,
-          child: ColoredBox(color: color.withValues(alpha: 0.3)),
-        ),
+        // A stripe, so the strip reads as its own region.
+        if (color != null)
+          Positioned(
+            left: 0,
+            top: ctx.snap(stripTop),
+            width: size.width,
+            height: 1,
+            child: ColoredBox(color: color.withValues(alpha: 0.3)),
+          ),
       ],
     );
   }
@@ -184,13 +192,17 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final rects = <Rect>[];
     final indices = <int>[];
     final lastIndices = <int>[];
+    final colorOf = this.colorOf;
+    final colors = colorOf == null ? null : <Color>[];
     int? column;
     var tallest = 0.0;
+    var tallestIndex = 0;
 
     void add({
       required double left,
       required double width,
       required double v,
+      required int colorIndex,
       required int first,
       required int last,
     }) {
@@ -198,6 +210,9 @@ class HistogramLayer<T> extends ChartLayer<T> {
       rects.add(Rect.fromLTWH(left, bottom - barHeight, width, barHeight));
       indices.add(first);
       lastIndices.add(last);
+      if (colorOf != null) {
+        colors?.add(colorOf(data[colorIndex]));
+      }
     }
 
     var first = 0, last = 0;
@@ -211,6 +226,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
           left: ctx.xOf(i) - barWidth / 2,
           width: barWidth,
           v: v,
+          colorIndex: i,
           first: i,
           last: i,
         );
@@ -223,6 +239,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
             left: column - ctx.snappedScrollOffset,
             width: 1,
             v: tallest,
+            colorIndex: tallestIndex,
             first: first,
             last: last,
           );
@@ -230,8 +247,10 @@ class HistogramLayer<T> extends ChartLayer<T> {
         column = col;
         first = i;
         tallest = v;
-      } else {
-        tallest = math.max(tallest, v);
+        tallestIndex = i;
+      } else if (v > tallest) {
+        tallest = v;
+        tallestIndex = i;
       }
       last = i;
     }
@@ -240,14 +259,26 @@ class HistogramLayer<T> extends ChartLayer<T> {
         left: column - ctx.snappedScrollOffset,
         width: 1,
         v: tallest,
+        colorIndex: tallestIndex,
         first: first,
         last: last,
       );
     }
-    return (rects: rects, indices: indices, lastIndices: lastIndices);
+    return (
+      rects: rects,
+      indices: indices,
+      lastIndices: lastIndices,
+      colors: colors,
+    );
   }
 }
 
 /// A [HistogramLayer]'s computed content: the bars, and the first and last
-/// index each stands for (the same unless zoomed out past a pixel per slot).
-typedef _Bars = ({List<Rect> rects, List<int> indices, List<int> lastIndices});
+/// index each stands for (the same unless zoomed out past a pixel per slot),
+/// and their colours when the layer has a resolver.
+typedef _Bars = ({
+  List<Rect> rects,
+  List<int> indices,
+  List<int> lastIndices,
+  List<Color>? colors,
+});
