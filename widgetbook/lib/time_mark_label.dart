@@ -5,11 +5,13 @@ final _year = DateFormat.y();
 final _month = DateFormat.MMM();
 final _day = DateFormat.d();
 final _hourMinute = DateFormat.Hm();
+final _hourMinuteSecond = DateFormat.Hms();
 
 /// Locale-aware time-axis label for a mark of the given [weight]: the year,
-/// the month name, the day of the month, or `HH:mm`. `HH:mm` is the smallest
-/// label, so seconds are never shown. Shared by the use cases so they format
-/// the axis the same way.
+/// the month name, the day of the month, `HH:mm`, or `HH:mm:ss` for a mark
+/// inside a minute. Without the seconds, the marks within one minute of a
+/// series with shorter bars would all read the same. Shared by the use cases
+/// so they format the axis the same way.
 String formatTimeMark(DateTime t, TickMarkWeight weight) {
   if (weight >= TickMarkWeight.year) {
     return _year.format(t);
@@ -20,5 +22,8 @@ String formatTimeMark(DateTime t, TickMarkWeight weight) {
   if (weight >= TickMarkWeight.day) {
     return _day.format(t);
   }
-  return _hourMinute.format(t);
+  if (weight >= TickMarkWeight.minute1) {
+    return _hourMinute.format(t);
+  }
+  return _hourMinuteSecond.format(t);
 }
