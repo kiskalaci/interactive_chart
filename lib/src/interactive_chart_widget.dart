@@ -522,6 +522,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   void _maybeRebuildTimeTicks() {
     if (widget.data.isEmpty) {
       _ctx.timeTicks = const [];
+      // Select again once there is data, even at the same zoom and length.
+      _lastTickSlotExtentBucket = null;
       return;
     }
     final bucket = _quantizeSlotExtent(_ctx.slotExtent);
@@ -706,10 +708,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
 
     final domainIndexAtFocal = startContentPixel / startExtent;
     final newSlotExtent = widget.zoomEnabled
-        ? (startExtent * details.scale).clamp(
-            widget.minSlotExtent,
-            widget.maxSlotExtent,
-          )
+        ? _ctx.clampSlotExtent(startExtent * details.scale)
         : startExtent;
 
     // With panning on, the content under the gesture's start focal point
@@ -842,15 +841,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     // needed. A horizontal-dominant scroll (trackpad, or shift+wheel) pans x
     // instead; vertical panning stays drag-only (see _onScaleUpdate).
     if (widget.zoomEnabled && dy != 0 && dy.abs() >= dx.abs()) {
-      final factor = math.exp(-dy * 0.0015);
-      final focalX = event.localPosition.dx;
-      final domainIndexAtFocal = _ctx.fractionalIndexAtViewportX(focalX);
-      final newSlotExtent = (_ctx.slotExtent * factor).clamp(
-        widget.minSlotExtent,
-        widget.maxSlotExtent,
-      );
-      final newScrollOffset = domainIndexAtFocal * newSlotExtent - focalX;
-      _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+      _ctx.zoomAt(event.localPosition.dx, math.exp(-dy * 0.0015));
     } else if (widget.panEnabled) {
       // Zoom disabled, or a horizontal-dominant scroll: pan instead, falling
       // back to `dy` for mice with no horizontal scroll axis.
@@ -1030,32 +1021,18 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   // *current* _ctx state (like the main viewport's plain-wheel zoom), so
   // there is no gesture-start bookkeeping and no drift across many events.
 
-  void _zoomTimeAxisAt(double focalX, double factor) {
-    final domainIndexAtFocal = _ctx.fractionalIndexAtViewportX(focalX);
-    final newSlotExtent = (_ctx.slotExtent * factor).clamp(
-      widget.minSlotExtent,
-      widget.maxSlotExtent,
-    );
-    final newContentPixelAtFocal = domainIndexAtFocal * newSlotExtent;
-    final newScrollOffset = newContentPixelAtFocal - focalX;
-    _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
-  }
-
   void _onTimeAxisPointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) {
       return;
     }
-    _zoomTimeAxisAt(
+    _ctx.zoomAt(
       event.localPosition.dx,
       math.exp(-event.scrollDelta.dy * 0.0015),
     );
   }
 
   void _onTimeAxisDragUpdate(DragUpdateDetails details) {
-    _zoomTimeAxisAt(
-      details.localPosition.dx,
-      math.exp(details.delta.dx * 0.008),
-    );
+    _ctx.zoomAt(details.localPosition.dx, math.exp(details.delta.dx * 0.008));
   }
 
   void _zoomValueAxisAt(double focalY, double factor) {

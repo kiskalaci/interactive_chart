@@ -143,6 +143,26 @@ void main() {
     expect(after.first, isNot(before.first));
   });
 
+  testWidgets("the marks come back when emptied data is filled again", (
+    tester,
+  ) async {
+    useLargeSurface(tester);
+    final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+    await tester.pumpWidget(h.app(intSeries(0, 300)));
+    await tester.pumpAndSettle();
+    final before = h.ctx.timeTicks.map((m) => m.index).toList();
+    expect(before, isNotEmpty);
+
+    // Cleared and loaded again at the same zoom and length, as an app does
+    // when it switches to another symbol.
+    await tester.pumpWidget(h.app(const []));
+    await tester.pumpAndSettle();
+    expect(h.ctx.timeTicks, isEmpty);
+    await tester.pumpWidget(h.app(intSeries(0, 300)));
+    await tester.pumpAndSettle();
+    expect(h.ctx.timeTicks.map((m) => m.index), before);
+  });
+
   group("appending bars", () {
     /// The marks as a comparable list.
     List<(int, Object, bool, DateTime)> marksOf(ChartHarness<int> h) => [
