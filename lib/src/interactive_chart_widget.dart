@@ -5,11 +5,12 @@ import "package:flutter/gestures.dart";
 import "package:flutter/physics.dart";
 import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
-import "package:interactive_chart/src/time_axis/time_axis.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
+import "package:interactive_chart/src/time_axis/time_axis_gutter.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
 import "package:interactive_chart/src/value_axis/value_axis.dart";
 import "package:interactive_chart/src/value_axis/value_axis_config.dart";
+import "package:interactive_chart/src/value_axis/value_axis_gutter.dart";
 import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
@@ -20,6 +21,8 @@ import "package:interactive_chart/src/time_axis/time_tick_cache.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/value_axis/autoscaler.dart";
 import "package:interactive_chart/src/web/scroll_guard.dart";
+import "package:interactive_chart/src/widgets/chart_frame.dart";
+import "package:interactive_chart/src/widgets/layer_stack.dart";
 export "package:interactive_chart/src/time_axis/time_axis.dart";
 export "package:interactive_chart/src/time_axis/time_axis_config.dart";
 export "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -284,7 +287,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
 
   /// Scroll, zoom or the value extent changed: the axes and every layer must
   /// be rebuilt. A highlight change does not come through here; only the
-  /// layers that depend on it rebuild (see [_buildLayer]).
+  /// layers that depend on it rebuild (see [LayerStack]).
   void _onViewChanged() {
     // A still mouse is over another slot once the view has moved under it.
     final hover = _hoverPosition;
@@ -669,82 +672,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
 
   void _clearHighlight() => _ctx.setHighlighted(null);
 
-  // --- axis gutter scroll/drag-to-zoom (R-ZOOM-2, R-SCROLL-6..8) --------
-  //
-  // TradingView-style: scrolling or dragging on the time axis zooms x
-  // (time); scrolling or dragging on the value axis zooms y (value),
-  // switching autoscale off; double-tapping the value axis restores it.
-  // Each event re-anchors on the pointer's *current* position against the
-  // *current* _ctx state (like the main viewport's plain-wheel zoom), so
-  // there is no gesture-start bookkeeping and no drift across many events.
-
-  void _onTimeAxisPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) {
-      return;
-    }
-    _ctx.zoomAt(
-      event.localPosition.dx,
-      math.exp(-event.scrollDelta.dy * 0.0015),
-    );
-  }
-
-  void _onTimeAxisDragUpdate(DragUpdateDetails details) {
-    _ctx.zoomAt(details.localPosition.dx, math.exp(details.delta.dx * 0.008));
-  }
-
-  void _zoomValueAxisAt(double focalY, double factor) {
-    _ctx.zoomValueExtent(factor, _ctx.valueOfViewportY(focalY));
-  }
-
-  void _onValueAxisPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) {
-      return;
-    }
-    _zoomValueAxisAt(
-      event.localPosition.dy,
-      math.exp(event.scrollDelta.dy * 0.0015),
-    );
-  }
-
-  void _onValueAxisDragUpdate(DragUpdateDetails details) {
-    _zoomValueAxisAt(
-      details.localPosition.dy,
-      math.exp(-details.delta.dy * 0.008),
-    );
-  }
-
-  Widget _wrapTimeAxisGutter(Widget child) {
-    if (!widget.zoomEnabled) {
-      return child;
-    }
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerSignal: _onTimeAxisPointerSignal,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: _onTimeAxisDragUpdate,
-        child: child,
-      ),
-    );
-  }
-
-  Widget _wrapValueAxisGutter(Widget child) {
-    if (!widget.zoomEnabled) {
-      return child;
-    }
-    return Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerSignal: _onValueAxisPointerSignal,
-      // ignore: saropa_lints/avoid_gesture_only_interactions -- drag zoom is pointer only
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onVerticalDragUpdate: _onValueAxisDragUpdate,
-        onDoubleTap: () => _ctx.setAutoscale(true),
-        child: child,
-      ),
-    );
-  }
-
   // --- build ------------------------------------------------------------
 
   @override
@@ -795,146 +722,54 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
         ..setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
 
-      final viewport = SizedBox(
-        key: _viewportKey,
-        width: viewportWidth,
-        height: viewportHeight,
-        child: ClipRect(child: _buildLayers(viewportWidth, viewportHeight)),
-      );
-
-      final valueAxisWidget = !showValueAxis || valueAxis == null
-          ? null
-          : SizedBox(
-              width: _valueAxisWidth,
-              height: viewportHeight,
-              child: _wrapValueAxisGutter(
-                Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ValueAxisView(ctx: _ctx, config: valueAxis),
-                    ),
-                    ..._axisOverlays(
-                      (layer) => layer.buildValueAxisOverlay(
-                        size: Size(_valueAxisWidth, viewportHeight),
-                        ctx: _ctx,
-                        data: widget.data,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-
-      final timeAxisWidget = !showTimeAxis || timeAxis == null
-          ? null
-          : SizedBox(
-              height: _timeAxisHeight,
-              width: viewportWidth,
-              child: _wrapTimeAxisGutter(
-                Stack(
-                  children: [
-                    Positioned.fill(
-                      child: TimeAxisView(ctx: _ctx, config: timeAxis),
-                    ),
-                    ..._axisOverlays(
-                      (layer) => layer.buildTimeAxisOverlay(
-                        size: Size(viewportWidth, _timeAxisHeight),
-                        ctx: _ctx,
-                        data: widget.data,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-
-      final valueOnRight =
-          (widget.valueAxis?.placement ?? ValueAxisPlacement.right) ==
-          ValueAxisPlacement.right;
-      final timeOnBottom =
-          (widget.timeAxis?.placement ?? TimeAxisPlacement.bottom) ==
-          TimeAxisPlacement.bottom;
-
-      Widget row(Widget middle) => Row(
-        children: [
-          if (!valueOnRight) SizedBox(width: valueAxisWidth),
-          Expanded(child: middle),
-          if (valueOnRight) SizedBox(width: valueAxisWidth),
-        ],
-      );
-
-      final mainRow = Row(
-        children: [
-          if (!valueOnRight && valueAxisWidget != null) valueAxisWidget,
-          Expanded(child: viewport),
-          if (valueOnRight && valueAxisWidget != null) valueAxisWidget,
-        ],
-      );
-
+      final viewportSize = Size(viewportWidth, viewportHeight);
       return SizedBox(
         width: constraints.maxWidth,
         height: constraints.maxHeight,
-        child: Column(
-          children: [
-            if (!timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-            Expanded(child: mainRow),
-            if (timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-          ],
+        child: ChartFrame(
+          viewport: SizedBox.fromSize(
+            key: _viewportKey,
+            size: viewportSize,
+            child: ClipRect(child: _buildLayers(viewportSize)),
+          ),
+          valueAxis: !showValueAxis || valueAxis == null
+              ? null
+              : ValueAxisGutter<T>(
+                  config: valueAxis,
+                  size: Size(valueAxisWidth, viewportHeight),
+                  zoomEnabled: widget.zoomEnabled,
+                  layers: widget.layers,
+                  ctx: _ctx,
+                  data: widget.data,
+                ),
+          valueAxisWidth: valueAxisWidth,
+          valueAxisPlacement: valueAxis?.placement ?? ValueAxisPlacement.right,
+          timeAxis: !showTimeAxis || timeAxis == null
+              ? null
+              : TimeAxisGutter<T>(
+                  config: timeAxis,
+                  size: Size(viewportWidth, timeAxisHeight),
+                  zoomEnabled: widget.zoomEnabled,
+                  layers: widget.layers,
+                  ctx: _ctx,
+                  data: widget.data,
+                ),
+          timeAxisPlacement: timeAxis?.placement ?? TimeAxisPlacement.bottom,
         ),
       );
     },
   );
 
-  /// One layer in its own repaint boundary, so repainting one (the
-  /// crosshair, say) does not repaint the others. A layer that reads the
-  /// highlight is rebuilt on its own whenever the highlight changes.
-  Widget _buildLayer(ChartLayer<T> layer, Size size) => RepaintBoundary(
-    child: _follows(layer)
-        ? ListenableBuilder(
-            listenable: _changesFor(layer),
-            builder: (context, _) =>
-                layer.build(size: size, ctx: _ctx, data: widget.data),
-          )
-        : layer.build(size: size, ctx: _ctx, data: widget.data),
-  );
-
-  /// Whether [layer] is rebuilt as the crosshair moves.
-  bool _follows(ChartLayer<T> layer) =>
-      layer.dependsOnHighlight || layer.dependsOnPointer;
-
-  Listenable _changesFor(ChartLayer<T> layer) => layer.dependsOnPointer
-      ? Listenable.merge([_ctx.highlightChanges, _ctx.pointerChanges])
-      : _ctx.highlightChanges;
-
-  /// The layers' overlays on one axis gutter. A layer that follows the
-  /// crosshair keeps its place even while it draws nothing, so that it can
-  /// draw later without the chart being rebuilt.
-  List<Widget> _axisOverlays(Widget? Function(ChartLayer<T> layer) build) => [
-    for (final layer in widget.layers)
-      if (_follows(layer))
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: ListenableBuilder(
-              listenable: _changesFor(layer),
-              builder: (context, _) => build(layer) ?? const SizedBox.shrink(),
-            ),
-          ),
-        )
-      else if (build(layer) case final overlay?)
-        Positioned.fill(child: overlay),
-  ];
-
-  Widget _buildLayers(double width, double height) {
-    final size = Size(width, height);
+  Widget _buildLayers(Size size) {
     // While the chart glides, a touch stops it and is not meant for whatever
     // happens to pass under the finger, as in any Flutter scrollable.
     Widget stack = IgnorePointer(
       ignoring: _momentum != null,
-      child: Stack(
-        children: [
-          for (final layer in widget.layers)
-            Positioned.fill(child: _buildLayer(layer, size)),
-        ],
+      child: LayerStack<T>(
+        layers: widget.layers,
+        size: size,
+        ctx: _ctx,
+        data: widget.data,
       ),
     );
 
