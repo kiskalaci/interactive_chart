@@ -108,6 +108,11 @@ class InteractiveChartContext extends ChangeNotifier {
   double valueMin = 0;
   double valueMax = 1;
 
+  /// The share of the viewport's height that the value extent leaves free at
+  /// the bottom, for the layers' `reservedBottomFraction`. Zero while
+  /// [autoscale] is off: a manual extent can put any value there.
+  double reservedBottomFraction = 0;
+
   List<double> valueTicks = const [];
   List<TickMark> timeTicks = const [];
 

@@ -433,6 +433,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
           lo = lo == null ? r.$1 : math.min(lo, r.$1);
           hi = hi == null ? r.$2 : math.max(hi, r.$2);
         }
+        final reserved = lo == null ? 0.0 : _reservedBottomFraction();
         lo ??= 0;
         hi ??= 1;
         if (lo == hi) {
@@ -440,10 +441,28 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
           hi += 0.5;
         }
         final pad = (hi - lo) * 0.05;
-        _ctx.setValueExtent(lo - pad, hi + pad);
+        final top = hi + pad;
+        // Stretched downwards, so that `lo - pad` sits on top of the strip.
+        _ctx
+          ..reservedBottomFraction = reserved
+          ..setValueExtent(top - (top - (lo - pad)) / (1 - reserved), top);
       }
+    } else {
+      _ctx.reservedBottomFraction = 0;
     }
     _ctx.valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax);
+  }
+
+  /// The tallest strip a layer reserves at the bottom of the viewport.
+  double _reservedBottomFraction() {
+    var reserved = 0.0;
+    for (final layer in widget.layers) {
+      final fraction = layer.reservedBottomFraction;
+      if (fraction < 1) {
+        reserved = math.max(reserved, fraction);
+      }
+    }
+    return reserved;
   }
 
   /// [layer]'s extent over `[start, end)`. A very wide range (zoomed out

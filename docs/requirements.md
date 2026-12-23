@@ -257,6 +257,8 @@ Prepending renumbers every slot index, which touches three caches:
   (fractional, e.g. 5% top and bottom) so extremes are not flush to the edge.
 - **R-SCALE-9 [M]** A layer may opt out of extent contribution (e.g. a volume
   histogram drawn in its own sub-region must not compress the price scale).
+  Such a layer may reserve its sub-region at the bottom of the viewport;
+  autoscale then keeps the other series above it. A manual extent does not.
 - **R-SCALE-10 [M]** Autoscale must be recomputed only when the visible index
   range or the underlying data changes — not on every frame of a pan that stays
   within the same range.
@@ -706,7 +708,7 @@ InteractiveChart<Candle>(
   ),                                  // nullable
   layers: [
     GridLayer(),
-    HistogramLayer(valueOf: (c) => c.volume, contributesToExtent: false),
+    HistogramLayer(valueOf: (c) => c.volume),
     CandleLayer(
       openOf:  (c) => c.open,
       highOf:  (c) => c.high,

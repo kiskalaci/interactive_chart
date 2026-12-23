@@ -10,10 +10,10 @@ import "package:interactive_chart/src/typedefs/value_range.dart";
 import "package:interactive_chart/src/value_axis/block_extents.dart";
 
 /// A non-negative magnitude series (volume) drawn in its own bottom strip of
-/// the viewport, scaled to its own visible max. Opts out of autoscale by
-/// default (R-SCALE-9) — a volume histogram must not compress the price
-/// scale). A true stacked sub-pane (R-LAYOUT-4) is out of scope for this POC;
-/// this is a fixed-fraction overlay strip instead. The bars are painted in
+/// the viewport, scaled to its own visible max. Its values never affect
+/// autoscale (R-SCALE-9), but its strip does: while autoscale is on, the other
+/// series are scaled to stay above it. A true stacked sub-pane (R-LAYOUT-4) is
+/// out of scope for this POC. The bars are painted in
 /// one picture; [onTap] and [onHover] report the bar under the pointer
 /// through one hit region over the layer. A bar of zero or less is not drawn.
 /// Like `CandleLayer`, the bars are computed for a margin beyond the view, so
@@ -26,7 +26,6 @@ class HistogramLayer<T> extends ChartLayer<T> {
     this.color = const Color(0x803B82F6),
     this.colorOf,
     this.heightFraction = 0.22,
-    this.contributesToExtent = false,
     this.onTap,
     this.onHover,
   }) : assert(
@@ -44,35 +43,16 @@ class HistogramLayer<T> extends ChartLayer<T> {
   /// The colour of a datum's bar, e.g. `upDownColor` for green and red volume
   /// bars. Null (the default) paints every bar in [color].
   final Color Function(T datum)? colorOf;
-  final double heightFraction;
 
-  /// Whether autoscale makes room for the bars' values on the value axis: the
-  /// visible range then includes 0 and the tallest visible bar's value.
-  ///
-  /// False by default, because a histogram usually has another unit than the
-  /// axis: volumes in the thousands would squash prices around 100 into a flat
-  /// line. Set it to true when the values belong on the axis, for example when
-  /// the histogram is the chart's only series.
-  ///
-  /// It only affects the axis. The bars are always scaled to the tallest
-  /// visible one and drawn in the bottom strip, so their height does not line
-  /// up with the axis labels either way.
-  final bool contributesToExtent;
+  /// How tall the strip is, as a fraction of the viewport's height. Autoscale
+  /// keeps that much free, whether or not there are bars in view, so the other
+  /// series do not jump while panning.
+  final double heightFraction;
   final void Function(int index)? onTap;
   final void Function(int? index)? onHover;
 
   @override
-  ValueRange? extentFor({
-    required List<T> data,
-    required int start,
-    required int end,
-  }) {
-    if (!contributesToExtent) {
-      return null;
-    }
-    final hi = _rangeOf(data: data, start: start, end: end)?.$2;
-    return hi == null ? null : (0, hi);
-  }
+  double get reservedBottomFraction => heightFraction;
 
   /// The lowest and highest finite value in `[start, end)`.
   ValueRange? _rangeOf({

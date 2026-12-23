@@ -23,6 +23,15 @@ abstract class ChartLayer<T> {
     required int end,
   }) => null;
 
+  /// The share of the viewport's height, from the bottom, that this layer keeps
+  /// for itself, such as a strip of volume bars. While autoscale is on, the
+  /// value extent leaves the tallest such strip free, so the layers that
+  /// contribute to it are drawn above. A manual extent ignores it.
+  ///
+  /// Defaults to 0. A value of 1 or more leaves no room for the other layers
+  /// and is ignored too.
+  double get reservedBottomFraction => 0;
+
   Widget build({
     required Size size,
     required InteractiveChartContext ctx,

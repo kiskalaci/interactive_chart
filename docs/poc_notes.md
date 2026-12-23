@@ -536,8 +536,8 @@ spans `value ± 0.5` before padding.
 | ID | Case | Expected | Lvl | Pri |
 |---|---|---|---|---|
 | TC-SCALE-01 | ✅ Autoscale uses only the visible range (R-SCALE-8) | Extent equals min/max of contributing layers over visible indices, plus 5 % padding | W | P0 |
-| TC-SCALE-02 | ✅ Layers that opt out (`GridLayer`, `HistogramLayer` default, `LineLayer(contributesToExtent: false)`) | Excluded from extent | U | P0 |
-| TC-SCALE-03 | ✅ `HistogramLayer(contributesToExtent: true)` | Contributes `(0, max)` | U | P1 |
+| TC-SCALE-02 | ✅ Layers that opt out (`GridLayer`, `HistogramLayer`, `LineLayer(contributesToExtent: false)`) | Excluded from extent | U | P0 |
+| TC-SCALE-03 | ✅ `HistogramLayer` with autoscale on (`reservedBottomFraction`, R-SCALE-9); `test/histogram_strip_test.dart` | Candles, lines and a line's shading stay above the tallest strip; a manual extent ignores it | W | P1 |
 | TC-SCALE-04 | ✅ Degenerate extent: all visible values equal, or one datum (R-SCALE-11) | Extent is value ± 0.5 before padding; no divide-by-zero | U | P0 |
 | TC-SCALE-05 | ✅ No contributing layer has data in range | Extent falls back to `0..1` | U | P1 |
 | TC-SCALE-06 | ✅ Pan within the same index range (R-SCALE-10) | Autoscale is not recomputed | W | P1 |
