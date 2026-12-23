@@ -150,7 +150,7 @@ would avoid shared mutable state, at the cost of a subtler invariant.
   presets would let every layer pick up colours automatically. Possible
   presets: Classic, Midnight, Monochrome and Neon (glow from a blurred stroke
   underneath).
-- **Candle styles.** Hollow candles, OHLC bars, Heikin-Ashi (a data transform
+- **Candle styles.** Hollow candles, Heikin-Ashi (a data transform
   plus the same layer), rounded bodies, volume-weighted body width.
 - **Line styles.**
   - Step line.

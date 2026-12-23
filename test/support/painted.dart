@@ -45,6 +45,22 @@ List<CandleShape> paintedCandles(WidgetTester tester) => [
         ),
 ];
 
+/// The painted OHLC bars, in viewport coordinates.
+List<OhlcShape> paintedOhlcBars(WidgetTester tester) => [
+  for (final (p, dx) in _painters(tester))
+    if (p is OhlcPainter)
+      for (final b in p.bars)
+        OhlcShape(
+          index: b.index,
+          lastIndex: b.lastIndex,
+          color: b.color,
+          wick: b.wick.shift(Offset(dx, 0)),
+          openY: b.openY,
+          closeY: b.closeY,
+          width: b.width,
+        ),
+];
+
 /// The painted histogram bars, in viewport coordinates.
 List<Rect> paintedBars(WidgetTester tester) => [
   for (final (p, dx) in _painters(tester))

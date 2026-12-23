@@ -3,25 +3,35 @@ import "dart:math" as math;
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
 
-/// The geometry of one painted candle, in the layer's coordinates.
+/// The geometry of what a layer paints for one datum, in the layer's
+/// coordinates.
 @immutable
-class CandleShape {
-  const CandleShape({
-    required this.index,
-    required this.color,
-    required this.stemColor,
-    required this.wick,
-    required this.body,
-    int? lastIndex,
-  }) : lastIndex = lastIndex ?? index;
+abstract class SeriesShape {
+  const SeriesShape({required this.index, required this.wick, int? lastIndex})
+    : lastIndex = lastIndex ?? index;
 
   /// The datum's index, or the first one's when zoomed out so far that one
-  /// candle stands for several.
+  /// shape stands for several.
   final int index;
 
-  /// The last datum the candle stands for: [index] unless zoomed out past a
+  /// The last datum the shape stands for: [index] unless zoomed out past a
   /// pixel per slot.
   final int lastIndex;
+
+  /// The 1 px line from high to low.
+  final Rect wick;
+}
+
+/// One painted candle.
+class CandleShape extends SeriesShape {
+  const CandleShape({
+    required super.index,
+    required this.color,
+    required this.stemColor,
+    required super.wick,
+    required this.body,
+    super.lastIndex,
+  });
 
   /// The colour of the body.
   final Color color;
@@ -29,11 +39,34 @@ class CandleShape {
   /// The colour of the wick.
   final Color stemColor;
 
-  /// The 1 px line from high to low.
-  final Rect wick;
-
   /// Open to close: at least 1 px tall, and 1 px wide on a very thin slot.
   final Rect body;
+}
+
+/// One painted OHLC bar. Its stem is the [wick].
+class OhlcShape extends SeriesShape {
+  const OhlcShape({
+    required super.index,
+    required this.color,
+    required super.wick,
+    required this.openY,
+    required this.closeY,
+    required this.width,
+    super.lastIndex,
+  });
+
+  /// The colour of the stem and both ticks.
+  final Color color;
+
+  /// The y of the tick to the left of the stem.
+  final double openY;
+
+  /// The y of the tick to the right of the stem.
+  final double closeY;
+
+  /// From the end of one tick to the end of the other. The stem's own width
+  /// when there is no room for ticks.
+  final double width;
 }
 
 /// Paints [candles]: every wick and body as a rectangle in its own
@@ -93,6 +126,70 @@ class CandlePainter extends CustomPainter {
   bool shouldRepaint(CandlePainter old) =>
       !identical(old.candles, candles) ||
       old.devicePixelRatio != devicePixelRatio;
+}
+
+/// Paints [bars]: a stem with a tick to the left at the open and one to the
+/// right at the close, in one picture.
+///
+/// They are drawn on physical pixels ([devicePixelRatio]): stems and ticks of a
+/// zoom level are all equally thick, and both ticks equally long. [bars] keep
+/// their exact geometry.
+class OhlcPainter extends CustomPainter {
+  const OhlcPainter({required this.bars, this.devicePixelRatio = 1});
+
+  final List<OhlcShape> bars;
+  final double devicePixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint();
+    for (final bar in bars) {
+      fill.color = bar.color;
+      final (stem, open, close) = snapped(bar);
+      canvas.drawRect(stem, fill);
+      if (open.width > 0) {
+        canvas
+          ..drawRect(open, fill)
+          ..drawRect(close, fill);
+      }
+    }
+  }
+
+  /// The stem, open tick and close tick of [bar] as they are drawn. The ticks
+  /// have no width when there is no room for a whole pixel. They touch the
+  /// stem without overlapping it, so a translucent colour stays even.
+  (Rect, Rect, Rect) snapped(OhlcShape bar) {
+    final dpr = devicePixelRatio;
+    final linePx = math.max(1, (bar.wick.width * dpr).floor());
+    final tickPx = math.max(0, ((bar.width * dpr).floor() - linePx) ~/ 2);
+    final line = linePx / dpr;
+    final tick = tickPx / dpr;
+    // Bars without ticks can touch: snap their shared edges.
+    final stem = bar.width <= bar.wick.width
+        ? snapRectEdges(bar.wick, dpr)
+        : snapRectCentred(bar.wick, devicePixelRatio: dpr, widthPx: linePx);
+    final openTop = snapToPixel(bar.openY - line / 2, dpr);
+    final closeTop = snapToPixel(bar.closeY - line / 2, dpr);
+    return (
+      // Long enough to meet a tick at its very end, and for a flat bar to show.
+      Rect.fromLTRB(
+        stem.left,
+        math.min(stem.top, math.min(openTop, closeTop)),
+        stem.right,
+        math.max(stem.bottom, math.max(openTop, closeTop) + line),
+      ),
+      Rect.fromLTWH(stem.left - tick, openTop, tick, line),
+      Rect.fromLTWH(stem.right, closeTop, tick, line),
+    );
+  }
+
+  /// Painting only: a layer's taps and hovers go through its hit region.
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(OhlcPainter old) =>
+      !identical(old.bars, bars) || old.devicePixelRatio != devicePixelRatio;
 }
 
 /// Paints [bars] as rectangles of one [color], or each in its own of [colors],

@@ -1,7 +1,7 @@
 # interactive_chart
 
 A generic, layer-based interactive time-series chart for Flutter
-(candlesticks, lines, histograms, crosshair, pan/zoom, live and paginated data).
+(candlesticks, OHLC bars, lines, histograms, crosshair, pan/zoom, live and paginated data).
 It is a proof of concept: see [docs/poc_notes.md](docs/poc_notes.md) for what is
 and isn't implemented, and [docs/requirements.md](docs/requirements.md) for the
 full specification.

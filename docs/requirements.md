@@ -335,7 +335,7 @@ InteractiveChart
 ├── ValueAxis     (optional; left or right)
 └── Viewport      (clipped, scrollable, zoomable)
     ├── GridLayer
-    ├── CandleLayer / OhlcBarLayer / AreaLayer / LineLayer / HistogramLayer
+    ├── CandleLayer / OhlcLayer / AreaLayer / LineLayer / HistogramLayer
     ├── IndicatorLayer…            (n of them, painted in order)
     └── CrosshairLayer             (topmost)
 ```
@@ -619,7 +619,7 @@ boundary and so wins the month weight, replacing its day number.
   (plus a configurable cache extent of leading/trailing slots so paths and
   moving averages are continuous at the edges).
 - **R-LAYER-3 [M]** v1 ships: `GridLayer`, `LineLayer`, `AreaLayer`,
-  `CandleLayer`, `OhlcBarLayer`, `HistogramLayer` (volume), `CrosshairLayer`,
+  `CandleLayer`, `OhlcLayer`, `HistogramLayer` (volume), `CrosshairLayer`,
   `MarkerLayer`, `PriceTagLayer`, `EventLayer`.
   `EventLayer` marks dated financial events (dividends, earnings, revenue)
   with small icons at the day they happened on, above the bottom strip.

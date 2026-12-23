@@ -61,10 +61,11 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   never changes the mark set, quantised slot extent so a pinch doesn't
   flicker it, and projection into the overscroll region with modal-interval
   inference and weekend skipping.
-- **Layers** (§8) — `GridLayer`, `LineLayer`, `CandleLayer`, `HistogramLayer`,
+- **Layers** (§8) — `GridLayer`, `LineLayer`, `CandleLayer`, `OhlcLayer`, `HistogramLayer`,
   `CrosshairLayer`, `PriceTagLayer`, `EventLayer`, each declaring (or opting out of) autoscale extent
   contribution. Each layer returns a widget, so layers compose with the rest
-  of Flutter. `CandleLayer` and `HistogramLayer` paint all their items in one
+  of Flutter. `CandleLayer`, `OhlcLayer` (both on the internal
+  `OhlcSeriesLayer`) and `HistogramLayer` paint all their items in one
   `CustomPainter` (`lib/src/painting/shape_painters.dart`), and `LineLayer`
   strokes each gap-free run of points as one path with round joins (no
   notches at sharp turns; a lone point between two gaps draws nothing).
@@ -687,6 +688,12 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-CANDLE-05 | ✅ Any OHLC value is NaN | Candle skipped; extent ignores it | W | P0 |
 | TC-CANDLE-06 | ✅ `onTap` / `onHover` | Tap reports the index; hover enter reports the index, exit reports `null` | W | P0 |
 | TC-CANDLE-10 | ✅ `colorOf` / `colorOfStem` | Each body and each wick has its resolved colour instead of the default green or red body and grey wick. A merged candle is resolved by its last datum | W | P1 |
+| TC-OHLC-01 | ✅ `OhlcLayer` | Stem from low to high, open tick on the left, close tick on the right, all in the `colorOfStem` colour | W | P0 |
+| TC-OHLC-02 | ✅ No `colorOfStem` | Every bar is grey, up or down | W | P1 |
+| TC-OHLC-03 | ✅ Any OHLC value is not finite | Bar skipped | W | P0 |
+| TC-OHLC-04 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P0 |
+| TC-OHLC-05 | ✅ Below a pixel per slot | One bar per pixel column, without ticks, resolved by its last datum | W | P1 |
+| TC-OHLC-06 | ✅ Device pixel ratios 1 to 3 | Stem and ticks on physical pixels, touching, ticks equally long; a flat bar is still visible | U | P1 |
 | TC-HIST-01 | ✅ Bars scale to the local maximum within the visible range; strip height is `heightFraction` of the viewport | Tallest visible bar fills the strip | W | P0 |
 | TC-HIST-02 | ✅ All visible values ≤ 0 or NaN | Nothing drawn | W | P1 |
 | TC-HIST-03 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P1 |

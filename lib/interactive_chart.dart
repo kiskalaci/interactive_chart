@@ -20,6 +20,7 @@ export "package:interactive_chart/src/layers/event_layer.dart";
 export "package:interactive_chart/src/layers/grid_layer.dart";
 export "package:interactive_chart/src/layers/histogram_layer.dart";
 export "package:interactive_chart/src/layers/line_layer.dart";
+export "package:interactive_chart/src/layers/ohlc_layer.dart";
 export "package:interactive_chart/src/layers/price_tag_layer.dart";
 export "package:interactive_chart/src/painting/up_down_color.dart"
     show upDownColor;

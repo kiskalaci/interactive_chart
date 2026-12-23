@@ -6,7 +6,8 @@ const Color defaultUpColor = Color(0xFF22C55E);
 /// The default colour of a datum that closed below its open.
 const Color defaultDownColor = Color(0xFFEF4444);
 
-/// The default colour of a candle's stem (its wick), up or down.
+/// The default colour of a candle's stem (its wick) and of an OHLC bar, up or
+/// down.
 const Color defaultStemColor = Color(0xFF9E9E9E);
 
 /// A colour resolver for `CandleLayer.colorOf` and `HistogramLayer.colorOf`:

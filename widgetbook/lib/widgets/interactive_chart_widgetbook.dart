@@ -81,7 +81,7 @@ Widget interactiveChartUseCase(BuildContext context) => _InteractiveChartDemo(
   ),
 );
 
-enum _SeriesType { candles, line }
+enum _SeriesType { candles, ohlc, line }
 
 class _InteractiveChartDemo extends StatefulWidget {
   const _InteractiveChartDemo({
@@ -382,6 +382,14 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
           closeOf: (c) => c.close,
           colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
         );
+      case _SeriesType.ohlc:
+        return OhlcLayer<Candle>(
+          openOf: (c) => c.open,
+          highOf: (c) => c.high,
+          lowOf: (c) => c.low,
+          closeOf: (c) => c.close,
+          colorOfStem: (c) => c.close >= c.open ? colors.green : colors.red,
+        );
       case _SeriesType.line:
         return LineLayer<Candle>(
           valueOf: (c) => c.close,
@@ -411,6 +419,11 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                     value: _SeriesType.candles,
                     label: Text("Candles"),
                     icon: Icon(Icons.candlestick_chart),
+                  ),
+                  ButtonSegment(
+                    value: _SeriesType.ohlc,
+                    label: Text("OHLC"),
+                    icon: Icon(Icons.bar_chart),
                   ),
                   ButtonSegment(
                     value: _SeriesType.line,
