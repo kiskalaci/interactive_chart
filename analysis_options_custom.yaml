@@ -25,13 +25,22 @@ rule_packs:
     - build_context
     - class_design
     - code_quality
+    - data_integrity
     - documentation
+    - equatable
     - error_handling
     - layout
     - leak_prevention
     - naming
     - performance
+    - release_readiness
+    - security
+    - state_management
     - testing
+    - theming
+    - ui_excellence
+    - ui_polish
+    - web
     - widgets
 # RULE OVERRIDES
 # ─────────────────────────────────────────────────────────────────────────────
