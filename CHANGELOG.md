@@ -1,5 +1,6 @@
 ## Unreleased
 
+* `HistogramLayer.color` can be null, which leaves out the stripe along the top of the strip. The bars then need a `colorOf`.
 * `OhlcLayer`: OHLC bars, a stem from low to high with a tick at the open (left) and at the close (right). `colorOfStem` picks the colour of the whole bar per datum, grey by default, and `barWidthRatio` (0.7) sets its width. Taps, hovers and zooming far out work as in `CandleLayer`.
 * **Breaking:** `CandleLayer.upColor` and `downColor` are removed. Use `colorOf` instead, e.g. `colorOf: (c) => c.close >= c.open ? Colors.teal : Colors.pink`.
 * **Breaking:** candle stems (the wicks from low to high) are grey by default instead of following the body. The new `CandleLayer.colorOfStem` resolver picks their colour per datum; pass the same function as `colorOf` for the old look.

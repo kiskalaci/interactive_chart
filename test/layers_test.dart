@@ -757,8 +757,41 @@ void main() {
           origin + Offset(h.ctx.xOf(i), h.ctx.viewportHeight - 5);
       expect(await colorAt(tester, bar(0)), _up);
       expect(await colorAt(tester, bar(2)), _down);
-      // The baseline keeps the layer's own colour.
+      // The stripe keeps the layer's own colour.
       expect(_boxes(_histColor.withValues(alpha: 0.3)), findsOneWidget);
+    });
+
+    testWidgets("TC-HIST-05 without a color there is no stripe", (
+      tester,
+    ) async {
+      final stripes = find.descendant(
+        of: _chartFinder,
+        matching: find.byType(ColoredBox),
+      );
+      Future<void> pump(Color? color) => _pump(
+        tester,
+        () => [
+          HistogramLayer<int>(
+            valueOf: (i) => 5,
+            color: color,
+            colorOf: (_) => _up,
+          ),
+        ],
+        count: 4,
+      );
+      await pump(_histColor);
+      expect(stripes, findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await pump(null);
+      expect(stripes, findsNothing);
+      expect(paintedBarColors(tester), [_up, _up, _up, _up]);
+    });
+
+    test("TC-HIST-05b the bars need a color or a colorOf", () {
+      expect(
+        () => HistogramLayer<int>(valueOf: (i) => 5, color: null),
+        throwsAssertionError,
+      );
     });
 
     testWidgets("TC-HIST-04b a new resolver repaints the bars", (tester) async {

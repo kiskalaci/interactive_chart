@@ -697,7 +697,8 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-HIST-01 | ✅ Bars scale to the local maximum within the visible range; strip height is `heightFraction` of the viewport | Tallest visible bar fills the strip | W | P0 |
 | TC-HIST-02 | ✅ All visible values ≤ 0 or NaN | Nothing drawn | W | P1 |
 | TC-HIST-03 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P1 |
-| TC-HIST-04 | ✅ `colorOf`, with `upDownColor` | Each bar has the resolved colour; the baseline keeps `color`. A merged bar is resolved by its tallest datum | W | P1 |
+| TC-HIST-04 | ✅ `colorOf`, with `upDownColor` | Each bar has the resolved colour; the stripe above the strip keeps `color`. A merged bar is resolved by its tallest datum | W | P1 |
+| TC-HIST-05 | ✅ `color: null` | No stripe; the bars are drawn in their `colorOf` colours. Without a `colorOf` either, the constructor asserts | W | P1 |
 | TC-LINE-01 | ✅ Segments between consecutive finite points | One segment per pair; correct start, length and angle | W | P0 |
 | TC-LINE-02 | ✅ NaN in the middle of the series (R-DATA-8) | Line breaks; no segment across the gap | W | P0 |
 | TC-LINE-03 | ✅ `fill: true` | A gradient under the line: strongest (`fillTopOpacity`, 0.4) at the highest point of the line in view, fading to `fillBottomOpacity` (0) at the bottom of the viewport; nothing above the line; checked on rendered pixels | W | P2 |

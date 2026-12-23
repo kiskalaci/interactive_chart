@@ -29,17 +29,34 @@ class HistogramLayer<T> extends ChartLayer<T> {
     this.contributesToExtent = false,
     this.onTap,
     this.onHover,
-  });
+  }) : assert(
+         color != null || colorOf != null,
+         "without a color, the bars need a colorOf",
+       );
 
   final double Function(T datum) valueOf;
 
-  /// Colour of the strip's baseline, and of every bar when [colorOf] is null.
-  final Color color;
+  /// Colour of the stripe along the top of the strip, drawn at 30 % opacity,
+  /// and of every bar when [colorOf] is null. Pass null to leave the stripe
+  /// out; the bars then need a [colorOf].
+  final Color? color;
 
   /// The colour of a datum's bar, e.g. `upDownColor` for green and red volume
   /// bars. Null (the default) paints every bar in [color].
   final Color Function(T datum)? colorOf;
   final double heightFraction;
+
+  /// Whether autoscale makes room for the bars' values on the value axis: the
+  /// visible range then includes 0 and the tallest visible bar's value.
+  ///
+  /// False by default, because a histogram usually has another unit than the
+  /// axis: volumes in the thousands would squash prices around 100 into a flat
+  /// line. Set it to true when the values belong on the axis, for example when
+  /// the histogram is the chart's only series.
+  ///
+  /// It only affects the axis. The bars are always scaled to the tallest
+  /// visible one and drawn in the bottom strip, so their height does not line
+  /// up with the axis labels either way.
   final bool contributesToExtent;
   final void Function(int index)? onTap;
   final void Function(int? index)? onHover;
@@ -100,6 +117,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final columns = ctx.slotExtent < 1;
 
     final interactive = onTap != null || onHover != null;
+    final color = this.color;
 
     return Stack(
       children: [
@@ -131,7 +149,8 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 key: null,
                 painter: BarPainter(
                   bars: content.rects,
-                  color: color,
+                  // Only read without a colorOf, and then it is not null.
+                  color: color ?? const Color(0x00000000),
                   colors: content.colors,
                   devicePixelRatio: ctx.devicePixelRatio,
                 ),
@@ -161,14 +180,15 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 : null,
           ),
         ),
-        // Baseline so the strip reads as its own region.
-        Positioned(
-          left: 0,
-          top: ctx.snap(stripTop),
-          width: size.width,
-          height: 1,
-          child: ColoredBox(color: color.withValues(alpha: 0.3)),
-        ),
+        // A stripe, so the strip reads as its own region.
+        if (color != null)
+          Positioned(
+            left: 0,
+            top: ctx.snap(stripTop),
+            width: size.width,
+            height: 1,
+            child: ColoredBox(color: color.withValues(alpha: 0.3)),
+          ),
       ],
     );
   }
