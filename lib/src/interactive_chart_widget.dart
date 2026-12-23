@@ -424,24 +424,15 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
         _lastAutoscaleEnd = e;
         _lastDataLength = widget.data.length;
 
-        double? lo, hi;
-        for (final layer in widget.layers) {
-          final r = _extentOf(layer: layer, start: s, end: e);
-          if (r == null) {
-            continue;
-          }
-          lo = lo == null ? r.$1 : math.min(lo, r.$1);
-          hi = hi == null ? r.$2 : math.max(hi, r.$2);
-        }
-        final reserved = lo == null ? 0.0 : _reservedBottomFraction();
-        lo ??= 0;
-        hi ??= 1;
+        final extent = _combinedExtent(start: s, end: e);
+        var (lo, hi) = extent ?? (0.0, 1.0);
         if (lo == hi) {
           lo -= 0.5;
           hi += 0.5;
         }
         final pad = (hi - lo) * 0.05;
         final top = hi + pad;
+        final reserved = extent == null ? 0.0 : _reservedBottomFraction();
         // Stretched downwards, so that `lo - pad` sits on top of the strip.
         _ctx
           ..reservedBottomFraction = reserved
@@ -451,6 +442,21 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       _ctx.reservedBottomFraction = 0;
     }
     _ctx.valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax);
+  }
+
+  /// The union of every layer's extent over `[start, end)`, or null if none
+  /// contributes one.
+  ValueRange? _combinedExtent({required int start, required int end}) {
+    double? lo, hi;
+    for (final layer in widget.layers) {
+      final r = _extentOf(layer: layer, start: start, end: end);
+      if (r == null) {
+        continue;
+      }
+      lo = lo == null ? r.$1 : math.min(lo, r.$1);
+      hi = hi == null ? r.$2 : math.max(hi, r.$2);
+    }
+    return lo == null || hi == null ? null : (lo, hi);
   }
 
   /// The tallest strip a layer reserves at the bottom of the viewport.
@@ -547,12 +553,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     if (_tickMarksByGap.length >= _maxCachedTickSelections) {
       _tickMarksByGap.remove(_tickMarksByGap.keys.firstOrNull);
     }
-    return _tickMarksByGap[gap] = buildTickMarks(
+    final marks = buildTickMarks(
       times: _tickTimes,
       realCount: _tickRealCount,
       slotExtent: slotExtent,
       candidates: _tickCandidates,
     );
+    _tickMarksByGap[gap] = marks;
+    return marks;
   }
 
   /// Brings the time-tick source ([_tickTimes] and [_tickCandidates]) up to
@@ -804,15 +812,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     }
   }
 
-  /// Ends a momentum pan where it is. Returns whether there was one.
-  bool _stopMomentum() {
+  /// Ends a momentum pan where it is, if there is one.
+  void _stopMomentum() {
     if (_momentum == null) {
-      return false;
+      return;
     }
     _ticker.stop();
     // Rebuilt so the layers take taps again (see [_buildLayers]).
     setState(() => _momentum = null);
-    return true;
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
@@ -1239,7 +1246,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
         }
         _activePointers++;
         _gestureKind = event.kind;
-        _touchStoppedMomentum = _stopMomentum();
+        _touchStoppedMomentum = _momentum != null;
+        _stopMomentum();
         if (_activePointers == 1) {
           _lastPointerDownX = event.localPosition.dx;
           _lastPointerDownY = event.localPosition.dy;
