@@ -686,7 +686,7 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-CANDLE-04 | ✅ Wick spans high to low | Pixel-correct | G | P1 |
 | TC-CANDLE-05 | ✅ Any OHLC value is NaN | Candle skipped; extent ignores it | W | P0 |
 | TC-CANDLE-06 | ✅ `onTap` / `onHover` | Tap reports the index; hover enter reports the index, exit reports `null` | W | P0 |
-| TC-CANDLE-09 | ✅ `colorOf` | Each candle, body and wick, has the resolved colour instead of the default green or red. A merged candle is resolved by its last datum | W | P1 |
+| TC-CANDLE-10 | ✅ `colorOf` / `colorOfStem` | Each body and each wick has its resolved colour instead of the default green or red body and grey wick. A merged candle is resolved by its last datum | W | P1 |
 | TC-HIST-01 | ✅ Bars scale to the local maximum within the visible range; strip height is `heightFraction` of the viewport | Tallest visible bar fills the strip | W | P0 |
 | TC-HIST-02 | ✅ All visible values ≤ 0 or NaN | Nothing drawn | W | P1 |
 | TC-HIST-03 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P1 |

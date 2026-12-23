@@ -33,6 +33,7 @@ class CandleLayer<T> extends ChartLayer<T> {
     required this.lowOf,
     required this.closeOf,
     this.colorOf,
+    this.colorOfStem,
     this.bodyWidthRatio = 0.7,
     this.minBodyWidth = 1,
     this.onTap,
@@ -44,13 +45,20 @@ class CandleLayer<T> extends ChartLayer<T> {
   final double Function(T datum) lowOf;
   final double Function(T datum) closeOf;
 
-  /// The colour of a datum's candle, body and wick. Null (the default) is
-  /// green when it closed at or above its open and red otherwise.
+  /// The colour of a datum's candle body. Null (the default) is green when
+  /// it closed at or above its open and red otherwise.
   ///
   /// Zoomed out past a pixel per slot, where one candle stands for several,
   /// it is asked for the last of them. The default colours such a candle by
   /// its first open and last close.
   final Color Function(T datum)? colorOf;
+
+  /// The colour of a datum's stem: the wick, the thin line from its low to its
+  /// high. Null (the default) is grey.
+  ///
+  /// Like [colorOf], it is asked for the last datum of a candle that stands
+  /// for several.
+  final Color Function(T datum)? colorOfStem;
 
   final double bodyWidthRatio;
   final double minBodyWidth;
@@ -152,7 +160,9 @@ class CandleLayer<T> extends ChartLayer<T> {
     );
   }
 
-  /// The colour of the candle of [datum], drawn from [open] to [close].
+  Color _stemColorFor(T datum) => colorOfStem?.call(datum) ?? defaultStemColor;
+
+  /// The colour of the body of [datum], drawn from [open] to [close].
   Color _colorFor(T datum, {required double open, required double close}) =>
       colorOf?.call(datum) ??
       (close >= open ? defaultUpColor : defaultDownColor);
@@ -198,6 +208,7 @@ class CandleLayer<T> extends ChartLayer<T> {
           index: first,
           lastIndex: last,
           color: _colorFor(data[last], open: o, close: c),
+          stemColor: _stemColorFor(data[last]),
           wick: Rect.fromLTWH(left, yHigh, 1, math.max(0, ctx.yOf(l) - yHigh)),
           body: Rect.fromLTWH(
             left,
@@ -272,6 +283,7 @@ class CandleLayer<T> extends ChartLayer<T> {
         CandleShape(
           index: i,
           color: _colorFor(datum, open: o, close: c),
+          stemColor: _stemColorFor(datum),
           wick: Rect.fromLTWH(x - 0.5, yHigh, 1, math.max(0, yLow - yHigh)),
           body: thin
               ? Rect.fromLTWH(

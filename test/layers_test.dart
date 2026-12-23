@@ -326,6 +326,7 @@ void main() {
       double Function(int)? high,
       double Function(int)? low,
       Color Function(int)? colorOf,
+      Color Function(int)? colorOfStem,
       double bodyWidthRatio = 0.7,
       double minBodyWidth = 1,
       void Function(int)? onTap,
@@ -336,6 +337,7 @@ void main() {
       highOf: high ?? (i) => math.max(open(i), close(i)) + 2,
       lowOf: low ?? (i) => math.min(open(i), close(i)) - 2,
       colorOf: colorOf,
+      colorOfStem: colorOfStem,
       bodyWidthRatio: bodyWidthRatio,
       minBodyWidth: minBodyWidth,
       onTap: onTap,
@@ -518,6 +520,7 @@ void main() {
             high: (i) => 40,
             low: (i) => 0,
             colorOf: (i) => i.isEven ? _up : _down,
+            colorOfStem: (i) => i.isEven ? _down : _up,
           ),
         ],
         count: 2,
@@ -529,13 +532,15 @@ void main() {
           origin + Offset(h.ctx.xOf(i) + dx, h.ctx.yOf(value));
       expect(await colorAt(tester, at(0, 20, dx: 8)), _up); // body
       expect(await colorAt(tester, at(1, 20, dx: 8)), _down);
-      expect(await colorAt(tester, at(0, 36)), _up); // wick
-      expect(await colorAt(tester, at(1, 3)), _down);
+      expect(await colorAt(tester, at(0, 36)), _down); // wick
+      expect(await colorAt(tester, at(1, 3)), _up);
+      // The body covers the wick.
+      expect(await colorAt(tester, at(0, 20)), _up);
       // Beside the wick, above the body: nothing.
       expect((await colorAt(tester, at(0, 36, dx: 8))).a, 0);
     });
 
-    testWidgets("TC-CANDLE-09 colorOf colours each candle by its datum", (
+    testWidgets("TC-CANDLE-10 colorOf colours each body by its datum", (
       tester,
     ) async {
       const special = Color(0xFF0000AA);
@@ -559,7 +564,8 @@ void main() {
       // Both are up candles, but the default green is not used.
       expect(await colorAt(tester, at(0, 20, dx: 8)), _down); // body
       expect(await colorAt(tester, at(1, 20, dx: 8)), special);
-      expect(await colorAt(tester, at(1, 36)), special); // wick
+      // The stem does not follow colorOf: it is grey by default.
+      expect(await colorAt(tester, at(1, 36)), defaultStemColor);
     });
 
     testWidgets("TC-CANDLE-08 a still mouse follows the candles under it", (

@@ -146,7 +146,7 @@ void main() {
       expect(at12.lastIndex, 51); // 49 is skipped inside the column
     });
 
-    testWidgets("colorOf is asked for the last candle of a column", (
+    testWidgets("the resolvers are asked for the last candle of a column", (
       tester,
     ) async {
       await _pump(
@@ -158,6 +158,7 @@ void main() {
             highOf: (i) => 13,
             lowOf: (i) => 9,
             colorOf: (i) => Color(0xFF000000 + i),
+            colorOfStem: (i) => Color(0xFF100000 + i),
           ),
         ],
         count: 400,
@@ -167,6 +168,7 @@ void main() {
       for (final c in candles) {
         expect(c.lastIndex, greaterThan(c.index));
         expect(c.color, Color(0xFF000000 + c.lastIndex));
+        expect(c.stemColor, Color(0xFF100000 + c.lastIndex));
       }
     });
 

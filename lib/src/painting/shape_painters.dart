@@ -9,6 +9,7 @@ class CandleShape {
   const CandleShape({
     required this.index,
     required this.color,
+    required this.stemColor,
     required this.wick,
     required this.body,
     int? lastIndex,
@@ -22,8 +23,11 @@ class CandleShape {
   /// pixel per slot.
   final int lastIndex;
 
-  /// The colour of the wick and the body.
+  /// The colour of the body.
   final Color color;
+
+  /// The colour of the wick.
+  final Color stemColor;
 
   /// The 1 px line from high to low.
   final Rect wick;
@@ -32,7 +36,7 @@ class CandleShape {
   final Rect body;
 }
 
-/// Paints [candles]: every wick and body as a rectangle in its candle's
+/// Paints [candles]: every wick and body as a rectangle in its own
 /// colour, in one picture instead of a widget per candle.
 ///
 /// They are drawn on physical pixels ([devicePixelRatio]): every wick and every
@@ -48,11 +52,10 @@ class CandlePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final fill = Paint();
     for (final candle in candles) {
-      fill.color = candle.color;
       final (wick, body) = snapped(candle);
       canvas
-        ..drawRect(wick, fill)
-        ..drawRect(body, fill);
+        ..drawRect(wick, fill..color = candle.stemColor)
+        ..drawRect(body, fill..color = candle.color);
     }
   }
 

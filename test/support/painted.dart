@@ -39,6 +39,7 @@ List<CandleShape> paintedCandles(WidgetTester tester) => [
           index: c.index,
           lastIndex: c.lastIndex,
           color: c.color,
+          stemColor: c.stemColor,
           wick: c.wick.shift(Offset(dx, 0)),
           body: c.body.shift(Offset(dx, 0)),
         ),
