@@ -47,7 +47,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
 
     final children = <Widget>[
       Positioned(
-        left: x,
+        left: ctx.snap(x),
         top: 0,
         width: 1,
         height: size.height,
@@ -62,7 +62,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
         ..add(
           Positioned(
             left: 0,
-            top: y,
+            top: ctx.snap(y),
             width: size.width,
             height: 1,
             child: ColoredBox(color: lineColor),

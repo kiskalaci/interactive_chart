@@ -21,21 +21,44 @@ class GridLayer<T> extends ChartLayer<T> {
       for (final v in ctx.valueTicks)
         Positioned(
           left: 0,
-          top: ctx.yOf(v),
+          top: ctx.snap(ctx.yOf(v)),
           width: size.width,
           height: 1,
           child: ColoredBox(color: color),
         ),
-      for (final mark in ctx.timeTicks)
-        if (ctx.xOf(mark.index) >= -1 && ctx.xOf(mark.index) <= size.width + 1)
-          Positioned(
-            left: ctx.xOf(mark.index),
-            top: 0,
-            width: 1,
-            height: size.height,
-            child: ColoredBox(color: color),
-          ),
+      ..._timeLines(size, ctx),
     ];
     return IgnorePointer(child: Stack(children: lines));
+  }
+
+  /// A vertical line per time mark inside the view. The marks are in slot
+  /// order, so the first one inside is found by bisection and the walk stops
+  /// past the right edge, instead of testing every mark of the series on every
+  /// build.
+  Iterable<Widget> _timeLines(Size size, InteractiveChartContext ctx) sync* {
+    final marks = ctx.timeTicks;
+    var lo = 0;
+    var hi = marks.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if (ctx.xOf(marks[mid].index) < -1) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    for (var k = lo; k < marks.length; k++) {
+      final x = ctx.xOf(marks[k].index);
+      if (x > size.width + 1) {
+        break;
+      }
+      yield Positioned(
+        left: ctx.snap(x),
+        top: 0,
+        width: 1,
+        height: size.height,
+        child: ColoredBox(color: color),
+      );
+    }
   }
 }

@@ -1,7 +1,10 @@
 import "dart:async";
 import "dart:math" as math;
 
+import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
+import "package:flutter/physics.dart";
+import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/time_axis/time_axis.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
@@ -13,6 +16,7 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
+import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -49,6 +53,7 @@ class InteractiveChart<T> extends StatefulWidget {
     this.timeAxis,
     this.controller,
     this.panEnabled = true,
+    this.momentumEnabled = true,
     this.zoomEnabled = true,
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
@@ -89,6 +94,12 @@ class InteractiveChart<T> extends StatefulWidget {
   final TimeAxisConfig? timeAxis;
   final InteractiveChartController? controller;
   final bool panEnabled;
+
+  /// Whether the chart keeps gliding, slower and slower, when it is let go
+  /// while still moving. Applies to touch, stylus and trackpad drags; a mouse
+  /// drag always stops where it is released. Touching the chart, zooming or
+  /// jumping stops the glide. Has no effect while [panEnabled] is off.
+  final bool momentumEnabled;
   final bool zoomEnabled;
   final bool crosshairEnabled;
 
@@ -108,7 +119,8 @@ class InteractiveChart<T> extends StatefulWidget {
   State<InteractiveChart<T>> createState() => _InteractiveChartState<T>();
 }
 
-class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
+class _InteractiveChartState<T> extends State<InteractiveChart<T>>
+    with SingleTickerProviderStateMixin {
   late final InteractiveChartContext _ctx;
   InteractiveChartController? _ownedController;
 
@@ -137,9 +149,60 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// unchanged.
   bool _wasAutoscaling = true;
 
+  // The tick marks are cached on two levels (see [_maybeRebuildTimeTicks]):
+  // the marks themselves are selected again only when one of these three
+  // values changes, and the time-tick source they are selected from (below)
+  // only when the data or the projected count changes.
+
+  /// The zoom bucket (see [_quantizeSlotExtent]) the marks were selected for.
   double? _lastTickSlotExtentBucket;
+
+  /// The data length the marks were selected for.
   int _lastTickSlotCount = -1;
+
+  /// The projected-slot count the marks were selected for.
   int _lastTickProjectedCount = -1;
+
+  // What the marks are selected from, the "time-tick source". It depends on
+  // the data and the projected count, not on the zoom, so a zoom step selects
+  // marks again from it instead of mapping the whole series through `timeOf`
+  // and weighing it each time. [_refreshTickSource] keeps it current, and
+  // reuses as much of it as the new data allows.
+
+  /// `timeOf` of every datum, in order. Owned by the chart and extended in
+  /// place when bars are appended, so it is never shared with the caller.
+  List<DateTime>? _tickReal;
+
+  /// The weight of every slot of [_tickReal], kept in step with it.
+  late List<TickMarkWeight> _tickRealWeights;
+
+  /// [_tickReal] followed by the projected times (R-TIME-9/24): everything a
+  /// mark can sit on. A new list on every refresh, because the projected
+  /// part changes with the last real time.
+  List<DateTime> _tickTimes = const [];
+
+  /// The weights of all of [_tickTimes], grouped for selection.
+  TickCandidates? _tickCandidates;
+
+  /// How many of [_tickTimes] are real data, as opposed to projected.
+  int _tickRealCount = 0;
+
+  /// The data list the source was built from. An identical list of the same
+  /// length is taken to hold the same times; see [_refreshTickSource].
+  List<T>? _tickSource;
+
+  /// The projected-slot count the source was built with.
+  int _tickSourceProjected = -1;
+
+  /// The marks already selected from the current source, by the slot gap they
+  /// were selected for ([tickIndexGap]). Several zoom buckets share a gap, and
+  /// a pinch passes the same ones on its way back, so most zoom steps find
+  /// their marks here. Oldest first, at most [_maxCachedTickSelections].
+  final _tickMarksByGap = <int, List<TickMark>>{};
+
+  /// Enough for the gaps of a pinch across usual zooms. Bounded because the
+  /// marks of a small gap are a good part of the series.
+  static const _maxCachedTickSelections = 12;
 
   double? _gestureStartSlotExtent;
   double? _gestureStartContentPixelAtFocal;
@@ -175,12 +238,41 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// horizontal. 0.5 is a drag steeper than about 27 degrees.
   static const _verticalPanDominance = 0.5;
 
+  /// What the current gesture is made with, which decides if it can glide.
+  PointerDeviceKind? _gestureKind;
+
+  /// Whether the current gesture is a plain pan so far: it moved the chart,
+  /// and neither zoomed it nor dragged the crosshair.
+  bool _isPlainPan = false;
+
+  // A momentum pan (see [_startMomentum]) follows [_momentum] on [_ticker].
+  // It moves the view by how far the simulation got since the last frame,
+  // never to an absolute offset, so a page of older data arriving under it
+  // neither stops it nor makes it jump (R-PAGE-13).
+  late final Ticker _ticker;
+  Simulation? _momentum;
+  double _momentumPosition = 0;
+  int _momentumJumps = 0;
+
+  /// Whether the touch in progress began by stopping a momentum pan. It must
+  /// not count as a tap.
+  bool _touchStoppedMomentum = false;
+
+  /// The fraction of its speed a momentum pan has left after a second, the
+  /// same as Flutter's bouncing scrollables.
+  static const _momentumDrag = 0.135;
+
+  /// Slower than this, in logical pixels a second, a momentum pan ends. It
+  /// would only crawl a few more pixels.
+  static const _momentumEndSpeed = 8.0;
+
   final _viewportKey = GlobalKey();
   late final ScrollGuard _scrollGuard;
 
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onMomentumTick);
     _ctx = InteractiveChartContext(
       initialAnchor: widget.initialAnchor,
       slotExtent: widget.initialSlotExtent,
@@ -289,6 +381,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   @override
   void dispose() {
+    _ticker.dispose();
     _longPressTimer?.cancel();
     _longPressTimer = null;
     widget.controller?.detach(_ctx);
@@ -386,6 +479,15 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     return (log2 * stepsPerDoubling).round() / stepsPerDoubling;
   }
 
+  /// Selects the time marks (R-TIME-7) for the current zoom, if anything they
+  /// depend on changed since they were last selected: the zoom bucket, the
+  /// data length or the projected-slot count. Panning and value-axis changes
+  /// leave them alone.
+  ///
+  /// When the data changed, the time-tick source is brought up to date first
+  /// ([_refreshTickSource]), and only then are the marks selected again. A
+  /// pure zoom therefore costs one selection pass and no `timeOf` calls, and a
+  /// bar appended by a live feed maps only that bar.
   void _maybeRebuildTimeTicks() {
     if (widget.data.isEmpty) {
       _ctx.timeTicks = const [];
@@ -406,13 +508,103 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _lastTickSlotCount = widget.data.length;
     _lastTickProjectedCount = projectedCount;
 
-    final realTimes = [for (final d in widget.data) widget.timeOf(d)];
-    final projected = projectTimes(realTimes, projectedCount);
-    _ctx.timeTicks = buildTickMarks(
-      times: [...realTimes, ...projected],
-      realCount: realTimes.length,
-      slotExtent: _ctx.slotExtent,
+    final data = widget.data;
+    if (!identical(_tickSource, data) ||
+        _tickRealCount != data.length ||
+        _tickSourceProjected != projectedCount) {
+      _refreshTickSource(data, projectedCount);
+    }
+    _ctx.timeTicks = _tickMarksAt(_ctx.slotExtent);
+  }
+
+  /// The marks for [slotExtent], selected from the current source unless they
+  /// already were for its slot gap.
+  List<TickMark> _tickMarksAt(double slotExtent) {
+    final gap = tickIndexGap(slotExtent);
+    final known = _tickMarksByGap[gap];
+    if (known != null) {
+      return known;
+    }
+    if (_tickMarksByGap.length >= _maxCachedTickSelections) {
+      _tickMarksByGap.remove(_tickMarksByGap.keys.firstOrNull);
+    }
+    return _tickMarksByGap[gap] = buildTickMarks(
+      times: _tickTimes,
+      realCount: _tickRealCount,
+      slotExtent: slotExtent,
+      candidates: _tickCandidates,
     );
+  }
+
+  /// Brings the time-tick source ([_tickTimes] and [_tickCandidates]) up to
+  /// date with [data] and [projectedCount], doing as little as the change
+  /// allows:
+  ///
+  /// - the same list of the same length (only the projected count changed):
+  ///   the real times and weights are reused as they are;
+  /// - the old series with bars added at its end: only the new bars are
+  ///   mapped through `timeOf` and weighed;
+  /// - a new list with the same times (a live price, delivered as a new list):
+  ///   every bar is mapped to find that out, and nothing else is done;
+  /// - anything else (a prepend, a shorter or different series): every bar is
+  ///   mapped and weighed again.
+  ///
+  /// Otherwise the projected times, their weights and the candidate grouping
+  /// are recomputed, since they depend on the end of the series, and the
+  /// marks selected so far are dropped.
+  ///
+  /// "Same series" and "appended" are judged without scanning the data. A list
+  /// is the same series when it is the very same instance and length. It is
+  /// an append when its first bar and the last bar already known have the
+  /// times they had, and it is longer. An edit that changes neither of those
+  /// two times, inside a list that stays the same instance or that grows,
+  /// goes unnoticed, as it did before this cache existed (ticks were only
+  /// rebuilt on a length or zoom change); a caller that rewrites times in the
+  /// middle of a series should pass a series of a different length or start.
+  void _refreshTickSource(List<T> data, int projectedCount) {
+    final known = _tickReal;
+    final sameSeries =
+        known != null &&
+        identical(_tickSource, data) &&
+        known.length == data.length;
+    // Appended: the same first and last-known bars, and more after them.
+    final appended =
+        known != null &&
+        known.isNotEmpty &&
+        data.length > known.length &&
+        widget.timeOf(data.first) == known.first &&
+        widget.timeOf(data[known.length - 1]) == known.last;
+    final List<DateTime> real;
+    if (appended) {
+      real = known;
+      for (var i = known.length; i < data.length; i++) {
+        known.add(widget.timeOf(data[i]));
+      }
+    } else if (sameSeries) {
+      real = known;
+    } else {
+      real = [for (final d in data) widget.timeOf(d)];
+      if (projectedCount == _tickSourceProjected && listEquals(real, known)) {
+        _tickSource = data;
+        return;
+      }
+      _tickReal = real;
+      _tickRealWeights = [];
+    }
+    final realWeights = _tickRealWeights
+      ..addAll(tickWeightsFrom(times: real, start: _tickRealWeights.length));
+
+    final times = [...real, ...projectTimes(real, projectedCount)];
+    final weights = [
+      ...realWeights,
+      ...tickWeightsFrom(times: times, start: realWeights.length),
+    ];
+    _tickTimes = times;
+    _tickCandidates = TickCandidates.fromWeights(weights);
+    _tickRealCount = real.length;
+    _tickSource = data;
+    _tickSourceProjected = projectedCount;
+    _tickMarksByGap.clear();
   }
 
   void _maybeGrowValueAxisWidth() {
@@ -465,11 +657,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         : details.localFocalPoint.dy;
     _appliedDy = 0;
     _verticalPanEngaged = false;
+    _isPlainPan = false;
     _gestureStartContentPixelAtFocal = _ctx.scrollOffset + focalX;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_crosshairActive) {
+      _isPlainPan = false;
       return; // the finger is dragging the crosshair, not the chart
     }
     final startExtent = _gestureStartSlotExtent;
@@ -496,6 +690,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     final newScrollOffset = newContentPixelAtFocal - focalX;
 
     _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+    _isPlainPan = widget.panEnabled && newSlotExtent == startExtent;
 
     if (widget.panEnabled) {
       // Cumulative from the gesture's start.
@@ -533,12 +728,82 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _gestureStartFocalY = null;
     _verticalPanEngaged = false;
     _gestureStartContentPixelAtFocal = null;
+    // A finger lifted from a pinch ends a gesture too, and the ones left
+    // start the next: only the last one to go can throw the chart.
+    if (_isPlainPan &&
+        details.pointerCount == 0 &&
+        !_multiTouchSinceFirstDown &&
+        _gestureKind != PointerDeviceKind.mouse) {
+      _startMomentum(details.velocity.pixelsPerSecond.dx);
+    }
+    _isPlainPan = false;
+  }
+
+  // --- momentum -----------------------------------------------------------
+
+  /// Lets the chart glide on at [velocity], the horizontal speed it was let go
+  /// at in logical pixels a second, until it runs out of speed, reaches the
+  /// end of the scroll range or something else moves the view.
+  void _startMomentum(double velocity) {
+    if (!widget.momentumEnabled || velocity.abs() < kMinFlingVelocity) {
+      return;
+    }
+    // Content follows the finger, so the scroll offset moves the other way.
+    _momentum = FrictionSimulation(
+      _momentumDrag,
+      0,
+      -velocity.clamp(-kMaxFlingVelocity, kMaxFlingVelocity),
+      tolerance: const Tolerance(velocity: _momentumEndSpeed),
+    );
+    _momentumPosition = 0;
+    _momentumJumps = _ctx.jumps;
+    _ticker
+      ..stop()
+      ..start();
+  }
+
+  void _onMomentumTick(Duration elapsed) {
+    final momentum = _momentum;
+    if (momentum == null ||
+        !widget.panEnabled ||
+        !widget.momentumEnabled ||
+        _ctx.jumps != _momentumJumps) {
+      _stopMomentum();
+      return;
+    }
+    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final position = momentum.x(seconds);
+    final delta = position - _momentumPosition;
+    _momentumPosition = position;
+    final target = _ctx.scrollOffset + delta;
+    if (delta != 0) {
+      _ctx.panBy(delta);
+    }
+    final hitEnd = (_ctx.scrollOffset - target).abs() > 1e-6;
+    if (hitEnd || momentum.isDone(seconds)) {
+      _stopMomentum();
+    }
+  }
+
+  /// Ends a momentum pan where it is. Returns whether there was one.
+  bool _stopMomentum() {
+    if (_momentum == null) {
+      return false;
+    }
+    _ticker.stop();
+    // Rebuilt so the layers take taps again (see [_buildLayers]).
+    setState(() => _momentum = null);
+    return true;
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollInertiaCancelEvent) {
+      _stopMomentum(); // fingers put back on the trackpad
+    }
     if (event is! PointerScrollEvent) {
       return;
     }
+    _stopMomentum();
     final dx = event.scrollDelta.dx;
     final dy = event.scrollDelta.dy;
     // TradingView-style: a vertical-dominant wheel/trackpad scroll zooms x,
@@ -634,7 +899,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     final moved = (event.localPosition - downAt).distance > kTouchSlop;
     final quick = event.timeStamp - downTime < kLongPressTimeout;
     _endTouchCrosshair(clear: wasActive);
-    if (!wasActive && !moved && quick) {
+    if (!wasActive && !moved && quick && !_touchStoppedMomentum) {
       _updateHighlight(event.localPosition); // a tap
     }
   }
@@ -828,7 +1093,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         constraints.maxHeight - timeAxisHeight,
       );
 
-      _ctx.setViewportSize(viewportWidth, viewportHeight);
+      _ctx
+        ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
+        ..setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
 
       final viewport = SizedBox(
@@ -924,11 +1191,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   Widget _buildLayers(double width, double height) {
     final size = Size(width, height);
-    Widget stack = Stack(
-      children: [
-        for (final layer in widget.layers)
-          Positioned.fill(child: _buildLayer(layer, size)),
-      ],
+    // While the chart glides, a touch stops it and is not meant for whatever
+    // happens to pass under the finger, as in any Flutter scrollable.
+    Widget stack = IgnorePointer(
+      ignoring: _momentum != null,
+      child: Stack(
+        children: [
+          for (final layer in widget.layers)
+            Positioned.fill(child: _buildLayer(layer, size)),
+        ],
+      ),
     );
 
     if (widget.crosshairEnabled) {
@@ -947,6 +1219,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           return;
         }
         _activePointers++;
+        _gestureKind = event.kind;
+        _touchStoppedMomentum = _stopMomentum();
         if (_activePointers == 1) {
           _lastPointerDownX = event.localPosition.dx;
           _lastPointerDownY = event.localPosition.dy;
@@ -955,6 +1229,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           _multiTouchSinceFirstDown = true;
         }
         _onTouchDown(event);
+      },
+      onPointerPanZoomStart: (event) {
+        _gestureKind = event.kind;
+        _multiTouchSinceFirstDown = false;
+        _stopMomentum();
       },
       onPointerMove: _onTouchMove,
       onPointerUp: (event) {

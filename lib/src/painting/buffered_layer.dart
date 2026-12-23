@@ -62,11 +62,13 @@ class _BufferedLayerState<C> extends State<BufferedLayer<C>> {
   int _start = 0;
   int _end = 0;
   double _scroll = 0;
+  double _devicePixelRatio = 0;
 
   bool get _isCurrent {
     final ctx = widget.ctx;
     return _painters != null &&
         _key == widget.cacheKey &&
+        _devicePixelRatio == ctx.devicePixelRatio &&
         ctx.visibleStart >= _start &&
         ctx.visibleEnd <= _end;
   }
@@ -77,7 +79,8 @@ class _BufferedLayerState<C> extends State<BufferedLayer<C>> {
     final pad = (visible * BufferedLayer.bufferFraction).ceil() + 1;
     _start = math.max(0, ctx.visibleStart - pad);
     _end = math.min(ctx.slotCount, ctx.visibleEnd + pad);
-    _scroll = ctx.scrollOffset;
+    _scroll = ctx.snappedScrollOffset;
+    _devicePixelRatio = ctx.devicePixelRatio;
     _key = widget.cacheKey;
     _content = widget.compute(_start, _end);
     _painters = widget.paintersOf(_content);
@@ -88,7 +91,8 @@ class _BufferedLayerState<C> extends State<BufferedLayer<C>> {
     if (!_isCurrent) {
       _compute();
     }
-    final shift = _scroll - widget.ctx.scrollOffset;
+    // Both on physical pixels, so the picture moves by whole ones.
+    final shift = _scroll - widget.ctx.snappedScrollOffset;
     final overlay = widget.overlay?.call(_content, shift);
     return Stack(
       children: [

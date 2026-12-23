@@ -55,6 +55,10 @@ jobs:
       - name: Run tests
         run: flutter test --coverage
 
+      - name: Run widgetbook tests
+        run: flutter test
+        working-directory: widgetbook
+
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5
         with:

@@ -1,5 +1,8 @@
 ## Unreleased
 
+* The chart glides on when a touch, stylus or trackpad drag is let go while moving. Touching it, zooming or jumping stops it. New `momentumEnabled` (default true) switches it off; mouse drags never glide.
+* Candles, bars, the grid, the crosshair and the price line are drawn on physical pixels, so edges are crisp and candles keep an even width and spacing while panning. `xOf` follows the drawn position; positions of custom layers can use `ctx.snap`.
+* Zooming reselects the time marks only when the slot gap between labels changes, and reuses the marks of gaps already seen.
 * **Breaking:** `ChartLayer.extentFor`, `build`, `buildValueAxisOverlay` and `measureValueAxisOverlayWidth` take named parameters (`data`, `start`, `end`, `size`, `ctx`, `textScaler`). Custom layers must update their overrides.
 * `LineLayer(fill: true)` now shades the area under the line with a gradient, strongest at the top and transparent at the bottom, instead of flat strips. New `fillTopOpacity` (0.4) and `fillBottomOpacity` (0) set the two ends.
 * Fixed the chart jumping after a two-finger pinch: once one finger lifted, the gesture restarted from the other finger's original touch-down point instead of where it is now.

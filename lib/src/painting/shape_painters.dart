@@ -1,4 +1,7 @@
+import "dart:math" as math;
+
 import "package:flutter/widgets.dart";
+import "package:interactive_chart/src/painting/pixel_snap.dart";
 
 /// The geometry of one painted candle, in the layer's coordinates.
 @immutable
@@ -31,16 +34,22 @@ class CandleShape {
 
 /// Paints [candles]: every wick and body as a rectangle in its candle's
 /// colour, in one picture instead of a widget per candle.
+///
+/// They are drawn on physical pixels ([devicePixelRatio]): every wick and every
+/// body of a zoom level is equally wide, and a wick sits exactly in the middle
+/// of its body. [candles] keep their exact geometry.
 class CandlePainter extends CustomPainter {
   const CandlePainter({
     required this.candles,
     required this.upColor,
     required this.downColor,
+    this.devicePixelRatio = 1,
   });
 
   final List<CandleShape> candles;
   final Color upColor;
   final Color downColor;
+  final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -48,10 +57,37 @@ class CandlePainter extends CustomPainter {
     final down = Paint()..color = downColor;
     for (final candle in candles) {
       final fill = candle.up ? up : down;
+      final (wick, body) = snapped(candle);
       canvas
-        ..drawRect(candle.wick, fill)
-        ..drawRect(candle.body, fill);
+        ..drawRect(wick, fill)
+        ..drawRect(body, fill);
     }
+  }
+
+  /// The wick and body of [candle] as they are drawn.
+  (Rect, Rect) snapped(CandleShape candle) {
+    final dpr = devicePixelRatio;
+    if (candle.body.width <= candle.wick.width) {
+      // Thin candles and pixel columns can touch: snap their shared edges.
+      return (snapRectEdges(candle.wick, dpr), snapRectEdges(candle.body, dpr));
+    }
+    final wickPx = math.max(1, (candle.wick.width * dpr).floor());
+    var bodyPx = math.max(wickPx, (candle.body.width * dpr).floor());
+    if (bodyPx.isOdd != wickPx.isOdd) {
+      bodyPx--; // or the wick could not be in the middle
+    }
+    final wick = snapRectCentred(
+      candle.wick,
+      devicePixelRatio: dpr,
+      widthPx: wickPx,
+    );
+    final body = snapRectCentred(
+      candle.body,
+      devicePixelRatio: dpr,
+      widthPx: bodyPx,
+    );
+    final left = wick.left - (bodyPx - wickPx) / 2 / dpr;
+    return (wick, Rect.fromLTWH(left, body.top, bodyPx / dpr, body.height));
   }
 
   /// Painting only: a layer's taps and hovers go through its hit region.
@@ -62,23 +98,41 @@ class CandlePainter extends CustomPainter {
   bool shouldRepaint(CandlePainter old) =>
       !identical(old.candles, candles) ||
       old.upColor != upColor ||
-      old.downColor != downColor;
+      old.downColor != downColor ||
+      old.devicePixelRatio != devicePixelRatio;
 }
 
-/// Paints [bars] as rectangles of one [color], in one picture.
+/// Paints [bars] as rectangles of one [color], in one picture, on physical
+/// pixels ([devicePixelRatio]) and all equally wide. [bars] keep their exact
+/// geometry.
 class BarPainter extends CustomPainter {
-  const BarPainter({required this.bars, required this.color});
+  const BarPainter({
+    required this.bars,
+    required this.color,
+    this.devicePixelRatio = 1,
+  });
 
   final List<Rect> bars;
   final Color color;
+  final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final fill = Paint()..color = color;
     for (final bar in bars) {
-      canvas.drawRect(bar, fill);
+      canvas.drawRect(snapped(bar), fill);
     }
   }
+
+  /// [bar] as it is drawn.
+  Rect snapped(Rect bar) => bar.width <= 1
+      // Bars a pixel wide can touch: snap their shared edges.
+      ? snapRectEdges(bar, devicePixelRatio)
+      : snapRectCentred(
+          bar,
+          devicePixelRatio: devicePixelRatio,
+          widthPx: math.max(1, (bar.width * devicePixelRatio).floor()),
+        );
 
   /// Painting only: a layer's taps and hovers go through its hit region.
   @override
@@ -86,7 +140,9 @@ class BarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(BarPainter old) =>
-      !identical(old.bars, bars) || old.color != color;
+      !identical(old.bars, bars) ||
+      old.color != color ||
+      old.devicePixelRatio != devicePixelRatio;
 }
 
 /// Strokes each run of [runs] as one connected line: a polyline with round

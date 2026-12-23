@@ -101,9 +101,15 @@ void main() {
       final rects = [for (var i = 0; i < 2; i++) tester.getRect(_lines.at(i))];
       final vertical = rects.firstWhere((r) => r.width == 1);
       final horizontal = rects.firstWhere((r) => r.height == 1);
-      expect(vertical.left - origin.dx, closeTo(h.ctx.xOf(12), 1e-6));
+      expect(
+        vertical.left - origin.dx,
+        closeTo(h.ctx.snap(h.ctx.xOf(12)), 1e-6),
+      );
       expect(vertical.height, h.ctx.viewportHeight);
-      expect(horizontal.top - origin.dy, closeTo(h.ctx.yOf(112), 1e-6));
+      expect(
+        horizontal.top - origin.dy,
+        closeTo(h.ctx.snap(h.ctx.yOf(112)), 1e-6),
+      );
       expect(horizontal.width, h.ctx.viewportWidth);
 
       // Value badge with two decimals, then the time badge.
