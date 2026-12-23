@@ -5,6 +5,7 @@ import "package:material_ui/material_ui.dart";
 import "package:interactive_chart/candle.dart";
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
+import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
 import "package:widgetbook/widgetbook.dart";
 import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
@@ -107,10 +108,6 @@ Widget interactiveChartUseCase(BuildContext context) => _InteractiveChartDemo(
     initialValue: 0,
     max: 12,
   ),
-  showCenterIcon: context.knobs.boolean(
-    label: "Crosshair centre icon",
-    initialValue: false,
-  ),
 );
 
 enum _SeriesType { candles, ohlc, line }
@@ -135,7 +132,6 @@ class _InteractiveChartDemo extends StatefulWidget {
     required this.dashLength,
     required this.dashGap,
     required this.labelRadius,
-    required this.showCenterIcon,
   });
 
   final ChartAnchor initialAnchor;
@@ -156,13 +152,15 @@ class _InteractiveChartDemo extends StatefulWidget {
   final double dashLength;
   final double dashGap;
   final double labelRadius;
-  final bool showCenterIcon;
 
   @override
   State<_InteractiveChartDemo> createState() => _InteractiveChartDemoState();
 }
 
 class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
+  BorderRadius get _labelRadius =>
+      BorderRadius.all(Radius.circular(widget.labelRadius));
+
   static const _candleSeconds = 10;
   static const _tickInterval = Duration(seconds: 1);
   static const _pageSize = 180;
@@ -547,6 +545,8 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                     onVisibleRangeChanged: _onVisibleRangeChanged,
                     valueAxis: ValueAxisConfig(
                       placement: widget.valueAxisPlacement,
+                      // Room for the crosshair's value label.
+                      minWidth: 64,
                     ),
                     timeAxis: TimeAxisConfig(
                       placement: widget.timeAxisPlacement,
@@ -578,17 +578,32 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                         ),
                       CrosshairLayer<Candle>(
                         valueOf: (c) => c.close,
-                        timeOf: (c) => c.time,
                         snapTo: widget.snapTo,
                         lineStyle: widget.lineStyle,
                         dashLength: widget.dashLength,
                         dashGap: widget.dashGap,
-                        labelBorderRadius: BorderRadius.all(
-                          Radius.circular(widget.labelRadius),
-                        ),
-                        centerBuilder: widget.showCenterIcon
-                            ? (context, tickMark, value) =>
-                                  const Icon(Icons.add_circle_outline, size: 16)
+                        leftBuilder:
+                            widget.valueAxisPlacement == ValueAxisPlacement.left
+                            ? valueLabel(
+                                decimals: widget.priceTagPrecision,
+                                borderRadius: _labelRadius,
+                              )
+                            : null,
+                        rightBuilder:
+                            widget.valueAxisPlacement ==
+                                ValueAxisPlacement.right
+                            ? valueLabel(
+                                decimals: widget.priceTagPrecision,
+                                borderRadius: _labelRadius,
+                              )
+                            : null,
+                        topBuilder:
+                            widget.timeAxisPlacement == TimeAxisPlacement.top
+                            ? timeLabel(borderRadius: _labelRadius)
+                            : null,
+                        bottomBuilder:
+                            widget.timeAxisPlacement == TimeAxisPlacement.bottom
+                            ? timeLabel(borderRadius: _labelRadius)
                             : null,
                       ),
                     ],

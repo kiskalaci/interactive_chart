@@ -7,6 +7,7 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 
 import "support/chart_harness.dart";
+import "support/crosshair_labels.dart";
 import "support/variants.dart";
 
 const _lineColor = Color(0xFF111AAA);
@@ -32,21 +33,16 @@ CrosshairLayer<int> _crosshair({
   CrosshairSlotBuilder? right,
   CrosshairSlotBuilder? top,
   CrosshairSlotBuilder? bottom,
-  CrosshairSlotBuilder? center,
   CrosshairLineStyle lineStyle = CrosshairLineStyle.solid,
-  BorderRadius radius = BorderRadius.zero,
 }) => CrosshairLayer<int>(
   valueOf: _value,
-  timeOf: minuteTime,
   snapTo: snapTo,
   lineColor: _lineColor,
   lineStyle: lineStyle,
-  labelBorderRadius: radius,
   leftBuilder: left,
   rightBuilder: right,
   topBuilder: top,
   bottomBuilder: bottom,
-  centerBuilder: center,
 );
 
 Future<ChartHarness<int>> _pump(
@@ -66,6 +62,14 @@ Future<ChartHarness<int>> _pump(
   await tester.pumpAndSettle();
   return h;
 }
+
+/// A crosshair with the value and time labels on whichever side the axes are.
+CrosshairLayer<int> _labelled() => _crosshair(
+  left: valueLabel(),
+  right: valueLabel(),
+  top: timeLabel(),
+  bottom: timeLabel(),
+);
 
 /// The viewport's top-left corner on screen.
 Offset _origin(
@@ -106,7 +110,7 @@ void main() {
       final values = <(TickMark, double?)>[];
       final h = await _pump(
         tester,
-        _crosshair(snapTo: CrosshairSnapTo.free, center: _marker("c", values)),
+        _crosshair(snapTo: CrosshairSnapTo.free, left: _marker("l", values)),
       );
       final origin = _origin(tester, h: h);
       final x = h.ctx.xOf(12);
@@ -159,7 +163,12 @@ void main() {
           final timeAxis = TimeAxisConfig(placement: edge);
           final h = await _pump(
             tester,
-            _crosshair(),
+            _crosshair(
+              left: side == ValueAxisPlacement.left ? valueLabel() : null,
+              right: side == ValueAxisPlacement.right ? valueLabel() : null,
+              top: edge == TimeAxisPlacement.top ? timeLabel() : null,
+              bottom: edge == TimeAxisPlacement.bottom ? timeLabel() : null,
+            ),
             valueAxis: valueAxis,
             timeAxis: timeAxis,
           );
@@ -192,7 +201,7 @@ void main() {
     testWidgets("without axes they stay in the viewport", (tester) async {
       final h = await _pump(
         tester,
-        _crosshair(),
+        _crosshair(right: valueLabel(), bottom: timeLabel()),
         valueAxis: null,
         timeAxis: null,
       );
@@ -218,7 +227,6 @@ void main() {
           right: _marker("r", log),
           top: _marker("t", log),
           bottom: _marker("b", log),
-          center: _marker("c", log),
         ),
       );
       final origin = _origin(tester, h: h);
@@ -226,7 +234,7 @@ void main() {
       final y = h.ctx.yOf(112);
       await _hover(tester, origin + Offset(x, 40));
 
-      expect(log, hasLength(5));
+      expect(log, hasLength(4));
       for (final (tick, value) in log) {
         expect((tick.index, tick.time, value), (12, minuteTime(12), 112));
       }
@@ -235,31 +243,54 @@ void main() {
       final size = Size(h.ctx.viewportWidth, h.ctx.viewportHeight);
       expect(at("l").dx, closeTo(5, 1e-6));
       expect(at("l").dy, closeTo(y, 1e-6));
-      expect(at("c").dx, closeTo(x, 1e-6));
-      expect(at("c").dy, closeTo(y, 1e-6));
+      expect(at("t").dx, closeTo(x, 1e-6));
       expect(at("t").dy, closeTo(5, 1e-6));
       // On the axes: right of and below the viewport.
       expect(at("r").dx, greaterThan(size.width));
       expect(at("b").dy, greaterThan(size.height));
-      // A builder replaces the default badge.
-      expect(find.byType(CrosshairBadge), findsNothing);
     });
 
+    for (final side in ValueAxisPlacement.values) {
+      testWidgets("no builders, only the lines, ${side.name} axis", (
+        tester,
+      ) async {
+        for (final valueAxis in [ValueAxisConfig(placement: side), null]) {
+          final h = await _pump(tester, _crosshair(), valueAxis: valueAxis);
+          final origin = _origin(tester, h: h, valueAxis: valueAxis);
+          final mouse = await _hover(
+            tester,
+            origin + Offset(h.ctx.xOf(12), 40),
+          );
+          expect(_lines, findsNWidgets(2));
+          expect(find.byType(CrosshairBadge), findsNothing);
+          await mouse.removePointer();
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+    }
+
     testWidgets("leaving the chart removes them all", (tester) async {
-      final h = await _pump(tester, _crosshair(center: _marker("c")));
+      final h = await _pump(
+        tester,
+        _crosshair(
+          left: _marker("l"),
+          right: valueLabel(),
+          bottom: timeLabel(),
+        ),
+      );
       final origin = _origin(tester, h: h);
       final mouse = await _hover(tester, origin + Offset(h.ctx.xOf(12), 40));
       expect(find.byType(CrosshairBadge), findsNWidgets(2));
       await mouse.moveTo(tester.getBottomRight(_chartFinder) * 2);
       await tester.pump();
       expect(find.byType(CrosshairBadge), findsNothing);
-      expect(find.byKey(const ValueKey("c")), findsNothing);
+      expect(find.byKey(const ValueKey("l")), findsNothing);
     });
 
     testWidgets("ValueAxisConfig.minWidth widens the axis", (tester) async {
       final h = await _pump(
         tester,
-        _crosshair(),
+        _labelled(),
         valueAxis: const ValueAxisConfig(minWidth: 120),
       );
       final chart = tester.getRect(_chartFinder);
@@ -268,11 +299,10 @@ void main() {
   });
 
   group("TC-CROSS-14 looks", () {
-    testWidgets("dashed lines and a rounded badge", (tester) async {
-      const radius = BorderRadius.all(Radius.circular(6));
+    testWidgets("dashed lines", (tester) async {
       final h = await _pump(
         tester,
-        _crosshair(lineStyle: CrosshairLineStyle.dashed, radius: radius),
+        _crosshair(lineStyle: CrosshairLineStyle.dashed),
       );
       await _hover(tester, _origin(tester, h: h) + Offset(h.ctx.xOf(12), 40));
       expect(_lines, findsNothing);
@@ -281,15 +311,6 @@ void main() {
           (w) => w is CustomPaint && w.painter is DashedLinePainter,
         ),
         findsNWidgets(2),
-      );
-      expect(
-        {
-          for (final b in tester.widgetList<CrosshairBadge>(
-            find.byType(CrosshairBadge),
-          ))
-            b.borderRadius,
-        },
-        {radius},
       );
     });
 
@@ -306,6 +327,18 @@ void main() {
       ]);
       expect(painter.dashes(const Size(1, 8)).last.top, 7);
     });
+  });
+
+  test("CrosshairBadge.formatTime shows only what the time has", () {
+    expect(CrosshairBadge.formatTime(DateTime(2024, 3, 5)), "2024-03-05");
+    expect(
+      CrosshairBadge.formatTime(DateTime(2024, 3, 5, 9, 30)),
+      "2024-03-05 09:30",
+    );
+    expect(
+      CrosshairBadge.formatTime(DateTime(2024, 3, 5, 9, 30, 10)),
+      "2024-03-05 09:30:10",
+    );
   });
 
   testWidgets("TC-CROSS-15 a still mouse follows the slot under it", (

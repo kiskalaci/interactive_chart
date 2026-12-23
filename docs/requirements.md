@@ -486,9 +486,9 @@ calendar boundary they cross. Zooming in admits progressively finer marks.
   everything else normal.
 - **R-TIME-15 [M]** A mark whose label would be clipped by the viewport edge or
   by an axis gutter is dropped rather than truncated or overlapped.
-- **R-TIME-16 [M]** The crosshair's time badge (R-INT-2) always shows the full
-  precision of the datum under the cursor, independent of the axis's chosen
-  weight — the hierarchy governs the axis only.
+- **R-TIME-16 [M]** A crosshair time label can show the full precision of the
+  datum under the cursor, independent of the axis's chosen weight — the
+  hierarchy governs the axis only.
 
 #### 7.3.4 Worked example (acceptance criterion)
 
@@ -659,8 +659,9 @@ boundary and so wins the month weight, replacing its day number.
   drag on touch. Its vertical line snaps to the nearest slot centre. Its
   horizontal line snaps to the exact value at that slot by default, or follows
   the pointer.
-- **R-INT-2 [M]** The crosshair must project labelled badges onto whichever
-  axes are present, and must degrade gracefully when they are absent.
+- **R-INT-2 [M]** The crosshair must be able to project caller-supplied labels
+  onto whichever axes are present, and must degrade gracefully when they are
+  absent. Without them it draws only its lines.
 - **R-INT-3 [M]** A caller-supplied builder renders the tooltip/legend content
   for the highlighted index; the library positions it inside the viewport bounds
   and flips it to avoid the pointer and the viewport edges.

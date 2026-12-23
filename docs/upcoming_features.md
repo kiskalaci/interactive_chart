@@ -11,55 +11,51 @@ backlog.
 | 2 | [Choose what the crosshair snaps to](#2-choose-what-the-crosshair-snaps-to) | Feature |
 | 3 | [Solid or dashed lines](#3-solid-or-dashed-lines) | Feature |
 | 4 | [Rounded value badge](#4-rounded-value-badge) | Feature |
-| 5 | [Five slot builders](#5-five-slot-builders) | Feature |
+| 5 | [Four slot builders](#5-four-slot-builders) | Feature |
 
-With the defaults, items 2 to 5 change nothing for existing charts; item 1
-moves the value badge to the value axis and the time badge to the time axis.
+The crosshair draws only its lines. Every label comes from a slot builder.
 
 ```dart
 CrosshairLayer<Candle>(
   valueOf: (c) => c.close,
-  timeOf: (c) => c.time,
   snapTo: CrosshairSnapTo.free,
   lineStyle: CrosshairLineStyle.dashed,
   dashLength: 4,
   dashGap: 3,
-  labelBorderRadius: const BorderRadius.all(Radius.circular(4)),
-  centerBuilder: (context, tickMark, value) => const Icon(Icons.add, size: 16),
+  rightBuilder: (context, tickMark, value) => value == null
+      ? const SizedBox.shrink()
+      : CrosshairBadge(text: truncateToDecimals(value, 2)),
+  bottomBuilder: (context, tickMark, value) =>
+      CrosshairBadge(text: CrosshairBadge.formatTime(tickMark.time)),
 )
 ```
 
 ## 1. Paint the value on the value axis
 
-Today the value badge is drawn inside the viewport, against its right edge, so
-it covers the newest candles. It should be drawn on the value axis itself, the
-way `PriceTagLayer` draws its tag.
+A value label inside the viewport covers the newest candles. It should be drawn
+on the value axis itself, the way `PriceTagLayer` draws its tag.
 
-- Draw the badge in `buildValueAxisOverlay`, stretched across the axis, centred
-  on the horizontal line and kept inside the top and bottom edges.
-  `PriceTagLayer`'s `_TagLayoutDelegate` already does this and can be shared.
+- Draw the value axis slot in `buildValueAxisOverlay`, stretched across the
+  axis, centred on the horizontal line and kept inside the top and bottom edges.
+  `PriceTagLayer`'s layout delegate does this and is shared.
 - It works with the axis on the left or the right.
-- Without a value axis, keep the badge in the viewport as it is now (R-INT-2).
-  The layer cannot currently tell whether there is an axis, so the context has
-  to expose it.
-- The time badge is drawn on the time axis the same way, through a new
+- Without a value axis, the slot stays in the viewport. The layer could not tell
+  whether there is an axis, so the context has to expose it.
+- The time label is drawn on the time axis the same way, through a new
   `buildTimeAxisOverlay` hook. Without a time axis it stays in the viewport.
-- Crop the value with `truncateToDecimals` instead of rounding it, as the price
-  tag does. Otherwise the same price could read differently in the two tags.
-  The number of decimals still follows the axis labels.
+- `truncateToDecimals` is exported, so that a label can crop the value as the
+  price tag does.
 
 Implementation notes:
 
 - **Rebuilds.** Axis overlays are only built when the view or the data changes,
-  so the badge would not follow the pointer. Overlays of layers with
+  so a label would not follow the pointer. Overlays of layers with
   `dependsOnHighlight` need the same `ListenableBuilder` on `highlightChanges`
   that `_buildLayer` uses, without rebuilding the axis labels (R-PERF-4).
-- **Axis width.** The axis only grows, and is not measured on a highlight
-  change. `measureValueAxisOverlayWidth` reserves room for both ends of the
-  axis, which a free-roaming pointer can reach. Custom widgets cannot be
-  measured in advance, so `ValueAxisConfig.minWidth` widens the axis for them.
+- **Axis width.** A builder's widget cannot be measured in advance, so
+  `ValueAxisConfig.minWidth` widens the axis for it.
 - **Overlap.** Overlays stack in layer order. The crosshair has to come after
-  `PriceTagLayer` for its badge to be on top.
+  `PriceTagLayer` for its label to be on top.
 
 ## 2. Choose what the crosshair snaps to
 
@@ -102,15 +98,14 @@ Implementation notes:
 
 ## 4. Rounded value badge
 
-`labelBorderRadius`, a `BorderRadius` that defaults to `BorderRadius.zero`,
-rounds the corners of the value badge, both on the axis and in the viewport
-fallback. The time badge uses it too, so the two match.
+`CrosshairBadge` takes a `borderRadius`, `BorderRadius.zero` by default, along
+with its text style, background and padding.
 
-## 5. Five slot builders
+## 5. Four slot builders
 
-`leftBuilder` and `rightBuilder` sit at the ends of the horizontal line,
-`topBuilder` and `bottomBuilder` at the ends of the vertical line, and
-`centerBuilder` where they cross. All share one signature:
+`leftBuilder` and `rightBuilder` sit at the ends of the horizontal line, and
+`topBuilder` and `bottomBuilder` at the ends of the vertical line. All share one
+signature:
 
 ```dart
 typedef CrosshairSlotBuilder = Widget Function(
@@ -118,15 +113,15 @@ typedef CrosshairSlotBuilder = Widget Function(
 ```
 
 - `tickMark` describes the highlighted slot (index, time, weight, projected).
-- `value` is null when there is no horizontal line. `left`, `right` and
-  `center` are not built then.
+- `value` is null when there is no horizontal line. `left` and `right` are not
+  built then.
 - A slot on the side of an axis is drawn on that axis; the others in the
   viewport.
-- The value axis slot and the time axis slot default to `CrosshairBadge`, a
-  stateless widget. Without that axis, `right` or `bottom` takes its place. The
-  other slots default to nothing.
-- The centre widget is clipped at the viewport's edges; the others are kept
-  inside their area.
+- A null builder shows nothing, and all are null by default. That goes for the
+  value and time labels too.
+- `CrosshairBadge` is a stateless widget for a builder to return.
+  `CrosshairBadge.formatTime` gives a time at the datum's full precision.
+- Slots are kept inside their area.
 - All slots ignore pointer events.
 
 ## Order of work

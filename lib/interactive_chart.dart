@@ -8,6 +8,8 @@ export "package:interactive_chart/src/time_axis/time_ticks.dart" show TickMark;
 export "package:interactive_chart/src/value_axis/value_axis.dart";
 export "package:interactive_chart/src/value_axis/value_axis_config.dart";
 export "package:interactive_chart/src/value_axis/value_axis_placement.dart";
+export "package:interactive_chart/src/value_axis/value_ticks.dart"
+    show truncateToDecimals;
 export "package:interactive_chart/src/chart_anchor.dart";
 export "package:interactive_chart/src/typedefs/index_range.dart";
 export "package:interactive_chart/src/typedefs/value_range.dart";

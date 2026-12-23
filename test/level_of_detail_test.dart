@@ -395,5 +395,5 @@ List<ChartLayer<int>> _candlesAnd() => [
   _candles(),
   const HistogramLayer<int>(valueOf: _wave),
   const LineLayer<int>(valueOf: _wave, fill: true),
-  const CrosshairLayer<int>(valueOf: _wave, timeOf: minuteTime),
+  const CrosshairLayer<int>(valueOf: _wave),
 ];

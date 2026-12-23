@@ -1,18 +1,15 @@
 import "package:flutter/widgets.dart";
 
 /// Places a child of its own size at [anchor] shifted by [translation] times
-/// that size. With [keepInside] it is pulled back into the parent, so it is
-/// never clipped at an edge.
+/// that size, pulled back into the parent so it is never clipped at an edge.
 class AnchoredLayoutDelegate extends SingleChildLayoutDelegate {
   const AnchoredLayoutDelegate({
     required this.anchor,
     required this.translation,
-    this.keepInside = true,
   });
 
   final Offset anchor;
   final Offset translation;
-  final bool keepInside;
 
   @override
   BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
@@ -22,9 +19,6 @@ class AnchoredLayoutDelegate extends SingleChildLayoutDelegate {
   Offset getPositionForChild(Size size, Size childSize) {
     final dx = anchor.dx + translation.dx * childSize.width;
     final dy = anchor.dy + translation.dy * childSize.height;
-    if (!keepInside) {
-      return Offset(dx, dy);
-    }
     return Offset(
       dx.clamp(0.0, (size.width - childSize.width).clamp(0.0, double.infinity)),
       dy.clamp(
@@ -36,9 +30,7 @@ class AnchoredLayoutDelegate extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(AnchoredLayoutDelegate old) =>
-      old.anchor != anchor ||
-      old.translation != translation ||
-      old.keepInside != keepInside;
+      old.anchor != anchor || old.translation != translation;
 }
 
 /// Stretches a tag across the value axis and centres it on [centerY], pulled

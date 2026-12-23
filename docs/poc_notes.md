@@ -137,7 +137,7 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   on each frame. A label centred on a mark outside the axis can never fit,
   so the labels shown are the same.
 - **Crosshair + readouts** (§9) — hover (desktop) / long-press-drag (touch) /
-  tap, value + time badges, projected-slot handling (time only, no value).
+  tap, value + time labels, projected-slot handling (time only, no value).
 - **Controller** (§10) — visible range, slot extent, autoscale toggle,
   highlighted index, jump-to-latest. `jumpToLatest({double? slotExtent})`
   optionally resets zoom to the given slot extent in the same step, which is
@@ -240,8 +240,8 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   widget to remember which card is open.
 - **Equal-weight time marks are tie-broken by index**, so labels are stable
   when data is appended or the zoom changes.
-- **The crosshair time badge shows the time of day** and can be formatted with
-  `CrosshairLayer.timeFormatter`; badges are kept inside the viewport.
+- **The crosshair's labels come from slot builders**; `CrosshairBadge.formatTime`
+  shows the time of day. Labels are kept inside the viewport.
 - **Touch crosshair** (tap, long press and drag) uses raw pointer events and
   works anywhere in the viewport without delaying pan or pinch.
 - **The latest-point marker keeps its state** across pans, zooms and appends.
@@ -728,8 +728,8 @@ Implemented in `test/crosshair_test.dart` (TC-CROSS-06 is in
 `test/known_gaps_test.dart`). Bugs found and fixed:
 
 - The time badge showed only the date, so every intraday bar read the same.
-  It now shows the time of day too (seconds only when non-zero), and
-  `CrosshairLayer.timeFormatter` overrides it (R-TIME-16).
+  `CrosshairBadge.formatTime` shows the time of day too (seconds only when
+  non-zero) (R-TIME-16).
 - Badges were clipped by the viewport at its edges. They are now pulled back
   inside it.
 - Touch tap and long press only registered over a drawn element, because the
@@ -755,13 +755,13 @@ highlights slot 0.
 | TC-CROSS-05 | ✅ Hover over a projected slot (R-TIME-29) | Time badge only, using the projected time; no value line or badge | W | P0 |
 | TC-CROSS-06 | ✅ (fixed) `onIndexHighlighted` over a projected slot | Spec: reports `null`. Current code reports the raw projected index | W | P1 |
 | TC-CROSS-07 | ✅ `crosshairEnabled: false` | No crosshair on hover, tap or long-press | W | P0 |
-| TC-CROSS-08 | ✅ `CrosshairLayer` without `valueOf` / `timeOf` | Missing badges are omitted; no exception | W | P1 |
+| TC-CROSS-08 | ✅ `CrosshairLayer` without `valueOf` or builders | Only the lines there are data for; no exception | W | P1 |
 | TC-CROSS-09 | ✅ Hover left of the first slot | Highlight cleared | W | P2 |
 | TC-CROSS-10 | ✅ Badges near viewport edges | Badges are not clipped | W, G | P1 |
 | TC-CROSS-11 | ✅ `CrosshairSnapTo.free` | The horizontal line and value follow the pointer, also over projected slots; the vertical line snaps | W | P0 |
-| TC-CROSS-12 | ✅ Value and time on the axes, both placements | Default badges are drawn on the axis, without rebuilding other layers | W | P0 |
-| TC-CROSS-13 | ✅ Five slot builders | Each gets the tick mark and value, and is placed at its end of a line or the crossing | W | P1 |
-| TC-CROSS-14 | ✅ Dashed lines, badge border radius | As configured | U, W | P2 |
+| TC-CROSS-12 | ✅ Value and time on the axes, both placements | The labels are drawn on the axis, without rebuilding other layers | W | P0 |
+| TC-CROSS-13 | ✅ Four slot builders | Each gets the tick mark and value, and is placed at its end of a line; a null builder shows nothing | W | P1 |
+| TC-CROSS-14 | ✅ Dashed lines | As configured | U, W | P2 |
 | TC-CROSS-15 | ✅ Pan under a still mouse | The highlight follows the slot under the pointer | W | P1 |
 
 ### 10. Controller and callbacks (§10)

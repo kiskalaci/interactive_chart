@@ -2,13 +2,10 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/anchored_layout.dart";
-import "package:interactive_chart/src/painting/label_sizes.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
-import "package:interactive_chart/src/value_axis/value_ticks.dart";
-import "package:interactive_chart/src/widgets/crosshair_badge.dart";
 
 /// What the horizontal line of a `CrosshairLayer` follows. The vertical line
 /// always snaps to the centre of a slot.
@@ -29,14 +26,12 @@ typedef CrosshairSlotBuilder =
     Widget Function(BuildContext context, TickMark tickMark, double? value);
 
 /// Follows the highlighted slot with a vertical and a horizontal line
-/// (R-INT-1/2), and places a widget at the end of each and where they cross.
+/// (R-INT-1/2), and places a widget at the end of each.
 ///
+/// Every slot is empty unless given a builder, so without any only the lines
+/// are drawn. `CrosshairBadge` is a ready-made label for a builder to return.
 /// A slot on the side of an axis is drawn on that axis, the others in the
-/// viewport. The value axis slot ([rightBuilder], or [leftBuilder] with the
-/// axis on the left) and the time axis slot ([bottomBuilder] or [topBuilder])
-/// show a [CrosshairBadge] unless given a builder; the other slots are empty.
-/// Without an axis, [rightBuilder] or [bottomBuilder] takes its place, inside
-/// the viewport. No slot takes pointer events.
+/// viewport. No slot takes pointer events.
 ///
 /// Where there is no horizontal line, only [topBuilder] and [bottomBuilder] are
 /// built. That is so over a projected slot when snapping (R-TIME-29).
@@ -46,32 +41,20 @@ typedef CrosshairSlotBuilder =
 class CrosshairLayer<T> extends ChartLayer<T> {
   const CrosshairLayer({
     this.valueOf,
-    this.timeOf,
-    this.timeFormatter,
     this.snapTo = CrosshairSnapTo.snap,
     this.lineColor = const Color(0x80000000),
     this.lineStyle = CrosshairLineStyle.solid,
     this.dashLength = 4,
     this.dashGap = 3,
-    this.labelStyle = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
-    this.labelBackground = const Color(0xFF111111),
-    this.labelBorderRadius = BorderRadius.zero,
     this.leftBuilder,
     this.rightBuilder,
     this.topBuilder,
     this.bottomBuilder,
-    this.centerBuilder,
   }) : assert(dashLength > 0, "dashLength must be positive"),
        assert(dashGap >= 0, "dashGap must not be negative");
 
   /// The value of a datum, for [CrosshairSnapTo.snap].
   final double Function(T datum)? valueOf;
-
-  /// The time of a datum, for the default time badge.
-  final DateTime Function(T datum)? timeOf;
-
-  /// Formats the default time badge. Null uses [defaultTimeBadge].
-  final String Function(DateTime time)? timeFormatter;
   final CrosshairSnapTo snapTo;
   final Color lineColor;
   final CrosshairLineStyle lineStyle;
@@ -81,16 +64,13 @@ class CrosshairLayer<T> extends ChartLayer<T> {
   final double dashLength;
   final double dashGap;
 
-  /// The look of the default badges.
-  final TextStyle labelStyle;
-  final Color labelBackground;
-  final BorderRadius labelBorderRadius;
-
+  /// A builder for each end of the two lines. The one on the side of the value
+  /// axis builds the value label, and the one on the side of the time axis the
+  /// time label. Null shows nothing.
   final CrosshairSlotBuilder? leftBuilder;
   final CrosshairSlotBuilder? rightBuilder;
   final CrosshairSlotBuilder? topBuilder;
   final CrosshairSlotBuilder? bottomBuilder;
-  final CrosshairSlotBuilder? centerBuilder;
 
   @override
   bool get dependsOnHighlight => true;
@@ -125,7 +105,6 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       required Widget? child,
       required Offset anchor,
       required Offset translation,
-      bool keepInside = true,
     }) {
       if (child != null) {
         children.add(
@@ -134,7 +113,6 @@ class CrosshairLayer<T> extends ChartLayer<T> {
               delegate: AnchoredLayoutDelegate(
                 anchor: anchor,
                 translation: translation,
-                keepInside: keepInside,
               ),
               child: child,
             ),
@@ -153,12 +131,6 @@ class CrosshairLayer<T> extends ChartLayer<T> {
           child: _line(ctx),
         ),
       );
-      place(
-        child: _slot(centerBuilder, at),
-        anchor: Offset(x, y),
-        translation: const Offset(-0.5, -0.5),
-        keepInside: false,
-      );
       if (ctx.valueAxisPlacement != ValueAxisPlacement.left) {
         place(
           child: _slot(leftBuilder, at),
@@ -168,9 +140,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       }
       if (ctx.valueAxisPlacement != ValueAxisPlacement.right) {
         place(
-          child: ctx.valueAxisPlacement == null
-              ? _valueSlot(rightBuilder, ctx: ctx, at: at)
-              : _slot(rightBuilder, at),
+          child: _slot(rightBuilder, at),
           anchor: Offset(size.width, y),
           translation: const Offset(-1, -0.5),
         );
@@ -185,9 +155,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
     }
     if (ctx.timeAxisPlacement != TimeAxisPlacement.bottom) {
       place(
-        child: ctx.timeAxisPlacement == null
-            ? _timeSlot(bottomBuilder, at: at)
-            : _slot(bottomBuilder, at),
+        child: _slot(bottomBuilder, at),
         anchor: Offset(x, size.height),
         translation: const Offset(-0.5, -1),
       );
@@ -211,12 +179,11 @@ class CrosshairLayer<T> extends ChartLayer<T> {
     if (at == null || y == null) {
       return null;
     }
-    final child = _valueSlot(
+    final child = _slot(
       ctx.valueAxisPlacement == ValueAxisPlacement.left
           ? leftBuilder
           : rightBuilder,
-      ctx: ctx,
-      at: at,
+      at,
     );
     if (child == null) {
       return null;
@@ -243,11 +210,11 @@ class CrosshairLayer<T> extends ChartLayer<T> {
     if (at == null) {
       return null;
     }
-    final child = _timeSlot(
+    final child = _slot(
       ctx.timeAxisPlacement == TimeAxisPlacement.top
           ? topBuilder
           : bottomBuilder,
-      at: at,
+      at,
     );
     if (child == null) {
       return null;
@@ -261,34 +228,6 @@ class CrosshairLayer<T> extends ChartLayer<T> {
         child: child,
       ),
     );
-  }
-
-  /// Room for the default value badge at both ends of the axis, so it does not
-  /// widen while the pointer moves.
-  @override
-  double measureValueAxisOverlayWidth({
-    required InteractiveChartContext ctx,
-    required List<T> data,
-    required TextScaler textScaler,
-  }) {
-    final custom = ctx.valueAxisPlacement == ValueAxisPlacement.left
-        ? leftBuilder
-        : rightBuilder;
-    if (custom != null) {
-      return 0;
-    }
-    var width = 0.0;
-    for (final value in [ctx.valueMin, ctx.valueMax]) {
-      final label = LabelSizes.instance.of(
-        text: _format(ctx, value),
-        style: labelStyle,
-        textScaler: textScaler,
-      );
-      if (label.width > width) {
-        width = label.width;
-      }
-    }
-    return width + CrosshairBadge.defaultPadding.horizontal;
   }
 
   /// Where the crosshair is, or null when nothing is highlighted. [size] is the
@@ -326,49 +265,12 @@ class CrosshairLayer<T> extends ChartLayer<T> {
         }
     }
 
-    final timeOf = this.timeOf;
-    return (
-      tickMark: tickMark,
-      x: ctx.xOf(index),
-      y: y,
-      value: value,
-      time: projectedTime ?? (datum == null ? null : timeOf?.call(datum)),
-    );
+    return (tickMark: tickMark, x: ctx.xOf(index), y: y, value: value);
   }
-
-  String _format(InteractiveChartContext ctx, double value) =>
-      truncateToDecimals(value, valueDecimals(ctx.valueTicks));
-
-  Widget _badge(String text) => CrosshairBadge(
-    text: text,
-    style: labelStyle,
-    background: labelBackground,
-    borderRadius: labelBorderRadius,
-  );
 
   Widget? _slot(CrosshairSlotBuilder? builder, _Reading at) => builder == null
       ? null
       : Builder(builder: (context) => builder(context, at.tickMark, at.value));
-
-  /// The slot of the value label: the default badge without a [builder].
-  Widget? _valueSlot(
-    CrosshairSlotBuilder? builder, {
-    required InteractiveChartContext ctx,
-    required _Reading at,
-  }) {
-    final value = at.value;
-    return builder == null && value != null
-        ? _badge(_format(ctx, value))
-        : _slot(builder, at);
-  }
-
-  /// The slot of the time label: the default badge without a [builder].
-  Widget? _timeSlot(CrosshairSlotBuilder? builder, {required _Reading at}) {
-    final time = at.time;
-    return builder == null && time != null
-        ? _badge((timeFormatter ?? defaultTimeBadge)(time))
-        : _slot(builder, at);
-  }
 
   Widget _line(InteractiveChartContext ctx) => switch (lineStyle) {
     CrosshairLineStyle.solid => ColoredBox(color: lineColor),
@@ -381,27 +283,8 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       ),
     ),
   };
-
-  /// The default time badge (R-TIME-16: full precision of the datum). Daily
-  /// or coarser bars, which sit on midnight, show the date; anything with a
-  /// time of day also shows it, with seconds only when they are non-zero.
-  static String defaultTimeBadge(DateTime t) {
-    String two(int n) => n.toString().padLeft(2, "0");
-    final date = "${t.year}-${two(t.month)}-${two(t.day)}";
-    if (t.hour == 0 && t.minute == 0 && t.second == 0 && t.millisecond == 0) {
-      return date;
-    }
-    final time = "${two(t.hour)}:${two(t.minute)}";
-    return t.second == 0 ? "$date $time" : "$date $time:${two(t.second)}";
-  }
 }
 
-/// What a [CrosshairLayer] shows: the slot, its x, the y and value of the
-/// horizontal line if there is one, and the time for the default badge.
-typedef _Reading = ({
-  TickMark tickMark,
-  double x,
-  double? y,
-  double? value,
-  DateTime? time,
-});
+/// What a [CrosshairLayer] shows: the slot, its x, and the y and value of the
+/// horizontal line if there is one.
+typedef _Reading = ({TickMark tickMark, double x, double? y, double? value});
