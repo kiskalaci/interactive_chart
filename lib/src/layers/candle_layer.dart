@@ -6,6 +6,7 @@ import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
+import "package:interactive_chart/src/painting/up_down_color.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 
 /// R-LAYER-4: body from open/close, wick from low/high, up/down colours,
@@ -31,8 +32,7 @@ class CandleLayer<T> extends ChartLayer<T> {
     required this.highOf,
     required this.lowOf,
     required this.closeOf,
-    this.upColor = const Color(0xFF22C55E),
-    this.downColor = const Color(0xFFEF4444),
+    this.colorOf,
     this.bodyWidthRatio = 0.7,
     this.minBodyWidth = 1,
     this.onTap,
@@ -43,8 +43,15 @@ class CandleLayer<T> extends ChartLayer<T> {
   final double Function(T datum) highOf;
   final double Function(T datum) lowOf;
   final double Function(T datum) closeOf;
-  final Color upColor;
-  final Color downColor;
+
+  /// The colour of a datum's candle, body and wick. Null (the default) is
+  /// green when it closed at or above its open and red otherwise.
+  ///
+  /// Zoomed out past a pixel per slot, where one candle stands for several,
+  /// it is asked for the last of them. The default colours such a candle by
+  /// its first open and last close.
+  final Color Function(T datum)? colorOf;
+
   final double bodyWidthRatio;
   final double minBodyWidth;
 
@@ -124,8 +131,6 @@ class CandleLayer<T> extends ChartLayer<T> {
           key: null,
           painter: CandlePainter(
             candles: content.shapes,
-            upColor: upColor,
-            downColor: downColor,
             devicePixelRatio: ctx.devicePixelRatio,
           ),
         ),
@@ -147,6 +152,11 @@ class CandleLayer<T> extends ChartLayer<T> {
     );
   }
 
+  /// The colour of the candle of [datum], drawn from [open] to [close].
+  Color _colorFor(T datum, {required double open, required double close}) =>
+      colorOf?.call(datum) ??
+      (close >= open ? defaultUpColor : defaultDownColor);
+
   /// The datum under [p] (viewport coordinates) within [candle]: the candle's
   /// own, or when it stands for several, the slot under the pointer.
   static int _indexIn({
@@ -159,7 +169,8 @@ class CandleLayer<T> extends ChartLayer<T> {
 
   /// Below a pixel per slot (level of detail), one candle per pixel
   /// column of content, standing for every candle in it: the first open, the
-  /// highest high, the lowest low and the last close, and coloured by those.
+  /// highest high, the lowest low and the last close, and coloured by those
+  /// unless [colorOf] is set.
   /// Columns are counted in content pixels, so they do not shift while
   /// panning. Drawing each candle there would cost as much and only overdraw.
   List<CandleShape> columnShapes({
@@ -186,7 +197,7 @@ class CandleLayer<T> extends ChartLayer<T> {
         CandleShape(
           index: first,
           lastIndex: last,
-          up: c >= o,
+          color: _colorFor(data[last], open: o, close: c),
           wick: Rect.fromLTWH(left, yHigh, 1, math.max(0, ctx.yOf(l) - yHigh)),
           body: Rect.fromLTWH(
             left,
@@ -260,7 +271,7 @@ class CandleLayer<T> extends ChartLayer<T> {
       candles.add(
         CandleShape(
           index: i,
-          up: c >= o,
+          color: _colorFor(datum, open: o, close: c),
           wick: Rect.fromLTWH(x - 0.5, yHigh, 1, math.max(0, yLow - yHigh)),
           body: thin
               ? Rect.fromLTWH(

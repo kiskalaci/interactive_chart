@@ -208,7 +208,7 @@ void main() {
             highOf: (i) => 340,
             lowOf: (i) => 280,
             closeOf: (i) => 320,
-            upColor: const Color(0xFF00AA00),
+            colorOf: (_) => const Color(0xFF00AA00),
           ),
         ]),
       );

@@ -1,5 +1,7 @@
 ## Unreleased
 
+* **Breaking:** `CandleLayer.upColor` and `downColor` are removed. Use `colorOf` instead, e.g. `colorOf: (c) => c.close >= c.open ? Colors.teal : Colors.pink`.
+* `CandleLayer.colorOf` and `HistogramLayer.colorOf`: optional resolvers that pick the colour of each candle or bar from its datum. The new `upDownColor` helper makes one that is green when the datum closed at or above its open and red otherwise. Without a resolver the layers look the same as before.
 * The chart glides on when a touch, stylus or trackpad drag is let go while moving. Touching it, zooming or jumping stops it. New `momentumEnabled` (default true) switches it off; mouse drags never glide.
 * Candles, bars, the grid, the crosshair and the price line are drawn on physical pixels, so edges are crisp and candles keep an even width and spacing while panning. `xOf` follows the drawn position; positions of custom layers can use `ctx.snap`.
 * Zooming reselects the time marks only when the slot gap between labels changes, and reuses the marks of gaps already seen.

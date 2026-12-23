@@ -8,6 +8,7 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
+import "package:interactive_chart/src/painting/up_down_color.dart";
 
 import "support/chart_harness.dart";
 import "support/painted.dart";
@@ -202,8 +203,7 @@ void main() {
       highOf: (i) => 14,
       lowOf: (i) => 6,
       closeOf: (i) => 12,
-      upColor: _up,
-      downColor: const Color(0xFFAA0000),
+      colorOf: (_) => _up,
       onTap: onTap,
     );
 
@@ -270,8 +270,8 @@ void main() {
       await tester.pumpWidget(h.app(data));
       await tester.pump();
       expect(
-        paintedCandles(tester).firstWhere((c) => c.index == 3).up,
-        isFalse,
+        paintedCandles(tester).firstWhere((c) => c.index == 3).color,
+        defaultDownColor,
       );
     });
 

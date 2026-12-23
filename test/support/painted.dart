@@ -38,7 +38,7 @@ List<CandleShape> paintedCandles(WidgetTester tester) => [
         CandleShape(
           index: c.index,
           lastIndex: c.lastIndex,
-          up: c.up,
+          color: c.color,
           wick: c.wick.shift(Offset(dx, 0)),
           body: c.body.shift(Offset(dx, 0)),
         ),
@@ -49,6 +49,13 @@ List<Rect> paintedBars(WidgetTester tester) => [
   for (final (p, dx) in _painters(tester))
     if (p is BarPainter)
       for (final r in p.bars) r.shift(Offset(dx, 0)),
+];
+
+/// The colour of each of [paintedBars].
+List<Color> paintedBarColors(WidgetTester tester) => [
+  for (final (p, _) in _painters(tester))
+    if (p is BarPainter)
+      for (var k = 0; k < p.bars.length; k++) p.colors?[k] ?? p.color,
 ];
 
 /// The gap-free runs of points of every painted line, in viewport

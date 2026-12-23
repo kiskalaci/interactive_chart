@@ -146,14 +146,15 @@ class _ChartEventsDemo extends StatelessWidget {
             heightFraction: _histogramFraction,
             valueOf: (c) => c.volume,
             color: colors.blue.withValues(alpha: 0.4),
+            colorOf: (c) => (c.close >= c.open ? colors.green : colors.red)
+                .withValues(alpha: 0.4),
           ),
           CandleLayer<Candle>(
             openOf: (c) => c.open,
             highOf: (c) => c.high,
             lowOf: (c) => c.low,
             closeOf: (c) => c.close,
-            upColor: colors.green,
-            downColor: colors.red,
+            colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
           ),
           CrosshairLayer<Candle>(
             valueOf: (c) => c.close,

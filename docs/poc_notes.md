@@ -680,15 +680,17 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-LAYER-02 | ✅ Only visible slots are built (R-PERF-2) | Number of child widgets per layer is O(visible slots), not O(data length) | W | P0 |
 | TC-LAYER-03 | ✅ Custom `ChartLayer` subclass | Receives size, context and data; its `extentFor` feeds autoscale | W | P1 |
 | TC-GRID-01 | ✅ `GridLayer` | One line per value tick, at `yOf(tick)`, in the configured colour | W, G | P1 |
-| TC-CANDLE-01 | ✅ Up vs down candles (`close >= open` is up) | `upColor` / `downColor`; `close == open` counts as up | W | P0 |
+| TC-CANDLE-01 | ✅ Up vs down candles (`close >= open` is up) | Green / red without a `colorOf`; `close == open` counts as up | W | P0 |
 | TC-CANDLE-02 | ✅ Body width | `max(minBodyWidth, slotExtent × bodyWidthRatio)`; a flat candle body is at least 1 px tall | W | P1 |
 | TC-CANDLE-03 | ✅ Slot extent < 2 px | Body collapses to a 1 px line | W | P2 |
 | TC-CANDLE-04 | ✅ Wick spans high to low | Pixel-correct | G | P1 |
 | TC-CANDLE-05 | ✅ Any OHLC value is NaN | Candle skipped; extent ignores it | W | P0 |
 | TC-CANDLE-06 | ✅ `onTap` / `onHover` | Tap reports the index; hover enter reports the index, exit reports `null` | W | P0 |
+| TC-CANDLE-09 | ✅ `colorOf` | Each candle, body and wick, has the resolved colour instead of the default green or red. A merged candle is resolved by its last datum | W | P1 |
 | TC-HIST-01 | ✅ Bars scale to the local maximum within the visible range; strip height is `heightFraction` of the viewport | Tallest visible bar fills the strip | W | P0 |
 | TC-HIST-02 | ✅ All visible values ≤ 0 or NaN | Nothing drawn | W | P1 |
 | TC-HIST-03 | ✅ `onTap` / `onHover` | As TC-CANDLE-06 | W | P1 |
+| TC-HIST-04 | ✅ `colorOf`, with `upDownColor` | Each bar has the resolved colour; the baseline keeps `color`. A merged bar is resolved by its tallest datum | W | P1 |
 | TC-LINE-01 | ✅ Segments between consecutive finite points | One segment per pair; correct start, length and angle | W | P0 |
 | TC-LINE-02 | ✅ NaN in the middle of the series (R-DATA-8) | Line breaks; no segment across the gap | W | P0 |
 | TC-LINE-03 | ✅ `fill: true` | A gradient under the line: strongest (`fillTopOpacity`, 0.4) at the highest point of the line in view, fading to `fillBottomOpacity` (0) at the bottom of the viewport; nothing above the line; checked on rendered pixels | W | P2 |

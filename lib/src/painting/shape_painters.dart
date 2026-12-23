@@ -8,7 +8,7 @@ import "package:interactive_chart/src/painting/pixel_snap.dart";
 class CandleShape {
   const CandleShape({
     required this.index,
-    required this.up,
+    required this.color,
     required this.wick,
     required this.body,
     int? lastIndex,
@@ -22,8 +22,8 @@ class CandleShape {
   /// pixel per slot.
   final int lastIndex;
 
-  /// Whether the candle closed at or above its open.
-  final bool up;
+  /// The colour of the wick and the body.
+  final Color color;
 
   /// The 1 px line from high to low.
   final Rect wick;
@@ -39,24 +39,16 @@ class CandleShape {
 /// body of a zoom level is equally wide, and a wick sits exactly in the middle
 /// of its body. [candles] keep their exact geometry.
 class CandlePainter extends CustomPainter {
-  const CandlePainter({
-    required this.candles,
-    required this.upColor,
-    required this.downColor,
-    this.devicePixelRatio = 1,
-  });
+  const CandlePainter({required this.candles, this.devicePixelRatio = 1});
 
   final List<CandleShape> candles;
-  final Color upColor;
-  final Color downColor;
   final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final up = Paint()..color = upColor;
-    final down = Paint()..color = downColor;
+    final fill = Paint();
     for (final candle in candles) {
-      final fill = candle.up ? up : down;
+      fill.color = candle.color;
       final (wick, body) = snapped(candle);
       canvas
         ..drawRect(wick, fill)
@@ -97,29 +89,37 @@ class CandlePainter extends CustomPainter {
   @override
   bool shouldRepaint(CandlePainter old) =>
       !identical(old.candles, candles) ||
-      old.upColor != upColor ||
-      old.downColor != downColor ||
       old.devicePixelRatio != devicePixelRatio;
 }
 
-/// Paints [bars] as rectangles of one [color], in one picture, on physical
-/// pixels ([devicePixelRatio]) and all equally wide. [bars] keep their exact
-/// geometry.
+/// Paints [bars] as rectangles of one [color], or each in its own of [colors],
+/// in one picture, on physical pixels ([devicePixelRatio]) and all equally
+/// wide. [bars] keep their exact geometry.
 class BarPainter extends CustomPainter {
   const BarPainter({
     required this.bars,
     required this.color,
+    this.colors,
     this.devicePixelRatio = 1,
   });
 
   final List<Rect> bars;
+
+  /// The colour of every bar when [colors] is null.
   final Color color;
+
+  /// The colour of each of [bars], in the same order.
+  final List<Color>? colors;
   final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
     final fill = Paint()..color = color;
-    for (final bar in bars) {
+    final colors = this.colors;
+    for (final (k, bar) in bars.indexed) {
+      if (colors != null) {
+        fill.color = colors[k];
+      }
       canvas.drawRect(snapped(bar), fill);
     }
   }
@@ -141,6 +141,7 @@ class BarPainter extends CustomPainter {
   @override
   bool shouldRepaint(BarPainter old) =>
       !identical(old.bars, bars) ||
+      !identical(old.colors, colors) ||
       old.color != color ||
       old.devicePixelRatio != devicePixelRatio;
 }

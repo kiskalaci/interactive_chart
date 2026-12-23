@@ -380,8 +380,7 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
           highOf: (c) => c.high,
           lowOf: (c) => c.low,
           closeOf: (c) => c.close,
-          upColor: colors.green,
-          downColor: colors.red,
+          colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
         );
       case _SeriesType.line:
         return LineLayer<Candle>(
@@ -503,6 +502,9 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                           heightFraction: 0.1,
                           valueOf: (c) => c.volume,
                           color: colors.blue.withValues(alpha: 0.4),
+                          colorOf: (c) =>
+                              (c.close >= c.open ? colors.green : colors.red)
+                                  .withValues(alpha: 0.4),
                         ),
                       _seriesLayer(colors),
                       if (widget.showMovingAverage)

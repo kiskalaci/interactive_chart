@@ -134,8 +134,7 @@ class _TimeMarksDemo extends StatelessWidget {
             highOf: (c) => c.high,
             lowOf: (c) => c.low,
             closeOf: (c) => c.close,
-            upColor: colors.green,
-            downColor: colors.red,
+            colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
           ),
           CrosshairLayer<Candle>(
             valueOf: (c) => c.close,

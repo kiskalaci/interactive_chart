@@ -19,11 +19,12 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 /// Like `CandleLayer`, the bars are computed for a margin beyond the view, so
 /// a pan within it moves the painted bars instead of painting them again.
 /// Zoomed out past a pixel per slot, each pixel column gets one bar as tall
-/// as the tallest bar in it.
+/// as the tallest bar in it, in that bar's colour.
 class HistogramLayer<T> extends ChartLayer<T> {
   const HistogramLayer({
     required this.valueOf,
     this.color = const Color(0x803B82F6),
+    this.colorOf,
     this.heightFraction = 0.22,
     this.contributesToExtent = false,
     this.onTap,
@@ -31,7 +32,13 @@ class HistogramLayer<T> extends ChartLayer<T> {
   });
 
   final double Function(T datum) valueOf;
+
+  /// Colour of the strip's baseline, and of every bar when [colorOf] is null.
   final Color color;
+
+  /// The colour of a datum's bar, e.g. `upDownColor` for green and red volume
+  /// bars. Null (the default) paints every bar in [color].
+  final Color Function(T datum)? colorOf;
   final double heightFraction;
   final bool contributesToExtent;
   final void Function(int index)? onTap;
@@ -125,6 +132,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 painter: BarPainter(
                   bars: content.rects,
                   color: color,
+                  colors: content.colors,
                   devicePixelRatio: ctx.devicePixelRatio,
                 ),
               ),
@@ -184,13 +192,17 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final rects = <Rect>[];
     final indices = <int>[];
     final lastIndices = <int>[];
+    final colorOf = this.colorOf;
+    final colors = colorOf == null ? null : <Color>[];
     int? column;
     var tallest = 0.0;
+    var tallestIndex = 0;
 
     void add({
       required double left,
       required double width,
       required double v,
+      required int colorIndex,
       required int first,
       required int last,
     }) {
@@ -198,6 +210,9 @@ class HistogramLayer<T> extends ChartLayer<T> {
       rects.add(Rect.fromLTWH(left, bottom - barHeight, width, barHeight));
       indices.add(first);
       lastIndices.add(last);
+      if (colorOf != null) {
+        colors?.add(colorOf(data[colorIndex]));
+      }
     }
 
     var first = 0, last = 0;
@@ -211,6 +226,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
           left: ctx.xOf(i) - barWidth / 2,
           width: barWidth,
           v: v,
+          colorIndex: i,
           first: i,
           last: i,
         );
@@ -223,6 +239,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
             left: column - ctx.snappedScrollOffset,
             width: 1,
             v: tallest,
+            colorIndex: tallestIndex,
             first: first,
             last: last,
           );
@@ -230,8 +247,10 @@ class HistogramLayer<T> extends ChartLayer<T> {
         column = col;
         first = i;
         tallest = v;
-      } else {
-        tallest = math.max(tallest, v);
+        tallestIndex = i;
+      } else if (v > tallest) {
+        tallest = v;
+        tallestIndex = i;
       }
       last = i;
     }
@@ -240,14 +259,26 @@ class HistogramLayer<T> extends ChartLayer<T> {
         left: column - ctx.snappedScrollOffset,
         width: 1,
         v: tallest,
+        colorIndex: tallestIndex,
         first: first,
         last: last,
       );
     }
-    return (rects: rects, indices: indices, lastIndices: lastIndices);
+    return (
+      rects: rects,
+      indices: indices,
+      lastIndices: lastIndices,
+      colors: colors,
+    );
   }
 }
 
 /// A [HistogramLayer]'s computed content: the bars, and the first and last
-/// index each stands for (the same unless zoomed out past a pixel per slot).
-typedef _Bars = ({List<Rect> rects, List<int> indices, List<int> lastIndices});
+/// index each stands for (the same unless zoomed out past a pixel per slot),
+/// and their colours when the layer has a resolver.
+typedef _Bars = ({
+  List<Rect> rects,
+  List<int> indices,
+  List<int> lastIndices,
+  List<Color>? colors,
+});
