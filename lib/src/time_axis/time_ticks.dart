@@ -92,21 +92,18 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
   return "$hh:$mm:$ss";
 }
 
-/// Appends to [weights] the weight of every slot of [times] that has none yet
-/// (`weights.length` is how many already do, and must not exceed
-/// `times.length`): the boundary a slot crosses from its predecessor, and the
-/// maximum for the first (R-TIME-2). A series that only grows at the end keeps
-/// the weights it had, so a caller extends them instead of weighing it all.
-void extendTickWeights(List<TickMarkWeight> weights, List<DateTime> times) {
-  for (var i = weights.length; i < times.length; i++) {
-    weights.add(
-      i == 0
-          // R-TIME-2: first datum opens with maximum context.
-          ? TickMarkWeight.year
-          : timeWeight(times[i - 1], times[i]),
-    );
-  }
-}
+/// The weights of the slots of [times] from slot [start] on: the boundary each
+/// slot crosses from its predecessor, and the maximum for the first (R-TIME-2).
+/// A series that only grows at the end keeps the weights it had, so a caller
+/// adds the weights of the new slots instead of weighing it all.
+List<TickMarkWeight> tickWeightsFrom({
+  required List<DateTime> times,
+  required int start,
+}) => [
+  for (var i = start; i < times.length; i++)
+    // R-TIME-2: first datum opens with maximum context.
+    if (i == 0) TickMarkWeight.year else timeWeight(times[i - 1], times[i]),
+];
 
 /// What tick selection needs from a series of times, and that does not
 /// change with the zoom: every slot's weight, and the slots grouped by weight,
@@ -117,11 +114,8 @@ class TickCandidates {
   TickCandidates._(this.weights, this.tiers);
 
   /// The candidates of [times].
-  factory TickCandidates.of(List<DateTime> times) {
-    final weights = <TickMarkWeight>[];
-    extendTickWeights(weights, times);
-    return TickCandidates.fromWeights(weights);
-  }
+  factory TickCandidates.of(List<DateTime> times) =>
+      TickCandidates.fromWeights(tickWeightsFrom(times: times, start: 0));
 
   /// The candidates of a series with these [weights]. Only integers are
   /// touched, so it is cheap next to weighing the times.
@@ -137,16 +131,14 @@ class TickCandidates {
       for (final w in TickMarkWeight.values)
         if (counts[w.index] > 0) w,
     ]..sort((a, b) => b.compareTo(a));
-    final groups = List<Int32List?>.filled(counts.length, null);
-    for (final w in order) {
-      groups[w.index] = Int32List(counts[w.index]);
-    }
+    final groups = [for (final count in counts) Int32List(count)];
     final filled = List<int>.filled(counts.length, 0);
-    for (var i = 0; i < weights.length; i++) {
-      final k = weights[i].index;
-      groups[k]![filled[k]++] = i;
+    var slot = 0;
+    for (final w in weights) {
+      final k = w.index;
+      groups[k][filled[k]++] = slot++;
     }
-    return TickCandidates._(weights, [for (final w in order) groups[w.index]!]);
+    return TickCandidates._(weights, [for (final w in order) groups[w.index]]);
   }
 
   final List<TickMarkWeight> weights;
@@ -176,8 +168,8 @@ List<TickMark> buildTickMarks({
   if (n == 0) {
     return const [];
   }
-  candidates ??= TickCandidates.of(times);
-  final weights = candidates.weights;
+  final effectiveCandidates = candidates ?? TickCandidates.of(times);
+  final weights = effectiveCandidates.weights;
 
   final minIndexGap = math.max(1, (minLabelSpacingPx / slotExtent).ceil());
 
@@ -203,7 +195,7 @@ List<TickMark> buildTickMarks({
   }
 
   final accepted = <int>[];
-  for (final tier in candidates.tiers) {
+  for (final tier in effectiveCandidates.tiers) {
     for (final i in tier) {
       if (clear(i)) {
         accepted.add(i);

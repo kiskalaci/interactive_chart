@@ -168,7 +168,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// [_tickReal] followed by the projected times (R-TIME-9/24): everything a
   /// mark can sit on. A new list on every refresh, because the projected
   /// part changes with the last real time.
-  List<DateTime>? _tickTimes;
+  List<DateTime> _tickTimes = const [];
 
   /// The weights of all of [_tickTimes], grouped for selection.
   TickCandidates? _tickCandidates;
@@ -458,14 +458,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _lastTickProjectedCount = projectedCount;
 
     final data = widget.data;
-    if (_tickTimes == null ||
-        !identical(_tickSource, data) ||
+    if (!identical(_tickSource, data) ||
         _tickRealCount != data.length ||
         _tickSourceProjected != projectedCount) {
       _refreshTickSource(data, projectedCount);
     }
     _ctx.timeTicks = buildTickMarks(
-      times: _tickTimes!,
+      times: _tickTimes,
       realCount: _tickRealCount,
       slotExtent: _ctx.slotExtent,
       candidates: _tickCandidates,
@@ -507,21 +506,27 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         data.length > known.length &&
         widget.timeOf(data.first) == known.first &&
         widget.timeOf(data[known.length - 1]) == known.last;
+    final List<DateTime> real;
     if (appended) {
+      real = known;
       for (var i = known.length; i < data.length; i++) {
         known.add(widget.timeOf(data[i]));
       }
-    } else if (!sameSeries) {
-      _tickReal = [for (final d in data) widget.timeOf(d)];
+    } else if (sameSeries) {
+      real = known;
+    } else {
+      real = [for (final d in data) widget.timeOf(d)];
+      _tickReal = real;
       _tickRealWeights = [];
     }
-    final real = _tickReal!;
-    final realWeights = _tickRealWeights;
-    extendTickWeights(realWeights, real);
+    final realWeights = _tickRealWeights
+      ..addAll(tickWeightsFrom(times: real, start: _tickRealWeights.length));
 
     final times = [...real, ...projectTimes(real, projectedCount)];
-    final weights = List.of(realWeights);
-    extendTickWeights(weights, times);
+    final weights = [
+      ...realWeights,
+      ...tickWeightsFrom(times: times, start: realWeights.length),
+    ];
     _tickTimes = times;
     _tickCandidates = TickCandidates.fromWeights(weights);
     _tickRealCount = real.length;
