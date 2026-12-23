@@ -112,6 +112,20 @@ flutter test --platform chrome    # the same suite in a real browser (about 5 mi
   greedy pass did (`test/tick_selection_test.dart`). For 300k one-minute bars
   at 8 px per slot that is about 20 ms instead of about 10 s, which matters
   because the marks are rebuilt each time a pinch crosses a zoom bucket.
+- **Selected marks are cached by slot gap.** The zoom only affects which marks
+  are selected through the whole number of slots labels must be apart
+  (`tickIndexGap`). Several zoom buckets share a gap, and a pinch passes the
+  same ones on the way back, so up to 12 selections are kept until the times
+  change. A new list with the same times (a live price) keeps them.
+- **Drawing is on physical pixels.** `ctx.scrollOffset` stays exact; `xOf` and
+  painted layers follow `ctx.snappedScrollOffset`, and the painters round
+  their shapes (`lib/src/painting/pixel_snap.dart`). Rounding relative to a
+  snapped offset keeps every candle's spacing the same as it pans. Line series
+  are not rounded. The chart's own origin is assumed to be on a pixel.
+- **Momentum pan.** A plain one-finger or trackpad pan that is let go moving
+  follows a `FrictionSimulation`. It pans by the distance since the last frame
+  rather than to an absolute offset, so a prepended page does not disturb it
+  (R-PAGE-13). It ends at the range's limits without a bounce.
 - **Label sizes are cached; off-axis marks are skipped.** The axes and the
   price tag measure their labels through a shared LRU cache of laid-out
   sizes, keyed by text, style and text scale (`LabelSizes`,
@@ -769,8 +783,9 @@ Implemented in `test/paging_test.dart`, driving a `PagingHost`
 and fixed: when a page was prepended in the middle of a drag, the gesture's
 stored start position was in absolute content pixels, so the next update
 snapped the view back by exactly the prepended width (120 slots at 8 px is
-960 px). The reference is now shifted along with the data (TC-PAGE-07). The
-chart has no fling inertia, so "mid-fling" is tested as a held, moving drag.
+960 px). The reference is now shifted along with the data (TC-PAGE-07). This
+covers a held, moving drag; a page landing mid-glide is in
+`test/momentum_test.dart`.
 
 The library has no paging API yet, so these cases test the documented
 pattern: a caller drives loading from `onVisibleRangeChanged`. Write them

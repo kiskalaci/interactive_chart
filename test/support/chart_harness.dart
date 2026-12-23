@@ -44,6 +44,7 @@ class ChartHarness<T> {
     this.maxSlotExtent = 64,
     this.textScale = 1,
     this.panEnabled = true,
+    this.momentumEnabled = true,
     this.zoomEnabled = true,
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
@@ -58,6 +59,7 @@ class ChartHarness<T> {
   final double minSlotExtent;
   final double textScale;
   final bool panEnabled;
+  final bool momentumEnabled;
   final bool zoomEnabled;
   final bool crosshairEnabled;
   final double verticalPanThreshold;
@@ -81,6 +83,7 @@ class ChartHarness<T> {
       minSlotExtent: minSlotExtent,
       maxSlotExtent: maxSlotExtent,
       panEnabled: panEnabled,
+      momentumEnabled: momentumEnabled,
       zoomEnabled: zoomEnabled,
       crosshairEnabled: crosshairEnabled,
       verticalPanThreshold: verticalPanThreshold,

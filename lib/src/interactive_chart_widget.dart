@@ -3,6 +3,8 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
+import "package:flutter/physics.dart";
+import "package:flutter/scheduler.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/time_axis/time_axis.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
@@ -51,6 +53,7 @@ class InteractiveChart<T> extends StatefulWidget {
     this.timeAxis,
     this.controller,
     this.panEnabled = true,
+    this.momentumEnabled = true,
     this.zoomEnabled = true,
     this.crosshairEnabled = true,
     this.verticalPanThreshold = 16,
@@ -91,6 +94,12 @@ class InteractiveChart<T> extends StatefulWidget {
   final TimeAxisConfig? timeAxis;
   final InteractiveChartController? controller;
   final bool panEnabled;
+
+  /// Whether the chart keeps gliding, slower and slower, when it is let go
+  /// while still moving. Applies to touch, stylus and trackpad drags; a mouse
+  /// drag always stops where it is released. Touching the chart, zooming or
+  /// jumping stops the glide. Has no effect while [panEnabled] is off.
+  final bool momentumEnabled;
   final bool zoomEnabled;
   final bool crosshairEnabled;
 
@@ -110,7 +119,8 @@ class InteractiveChart<T> extends StatefulWidget {
   State<InteractiveChart<T>> createState() => _InteractiveChartState<T>();
 }
 
-class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
+class _InteractiveChartState<T> extends State<InteractiveChart<T>>
+    with SingleTickerProviderStateMixin {
   late final InteractiveChartContext _ctx;
   InteractiveChartController? _ownedController;
 
@@ -228,12 +238,41 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// horizontal. 0.5 is a drag steeper than about 27 degrees.
   static const _verticalPanDominance = 0.5;
 
+  /// What the current gesture is made with, which decides if it can glide.
+  PointerDeviceKind? _gestureKind;
+
+  /// Whether the current gesture is a plain pan so far: it moved the chart,
+  /// and neither zoomed it nor dragged the crosshair.
+  bool _isPlainPan = false;
+
+  // A momentum pan (see [_startMomentum]) follows [_momentum] on [_ticker].
+  // It moves the view by how far the simulation got since the last frame,
+  // never to an absolute offset, so a page of older data arriving under it
+  // neither stops it nor makes it jump (R-PAGE-13).
+  late final Ticker _ticker;
+  Simulation? _momentum;
+  double _momentumPosition = 0;
+  int _momentumJumps = 0;
+
+  /// Whether the touch in progress began by stopping a momentum pan. It must
+  /// not count as a tap.
+  bool _touchStoppedMomentum = false;
+
+  /// The fraction of its speed a momentum pan has left after a second, the
+  /// same as Flutter's bouncing scrollables.
+  static const _momentumDrag = 0.135;
+
+  /// Slower than this, in logical pixels a second, a momentum pan ends. It
+  /// would only crawl a few more pixels.
+  static const _momentumEndSpeed = 8.0;
+
   final _viewportKey = GlobalKey();
   late final ScrollGuard _scrollGuard;
 
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker(_onMomentumTick);
     _ctx = InteractiveChartContext(
       initialAnchor: widget.initialAnchor,
       slotExtent: widget.initialSlotExtent,
@@ -342,6 +381,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   @override
   void dispose() {
+    _ticker.dispose();
     _longPressTimer?.cancel();
     _longPressTimer = null;
     widget.controller?.detach(_ctx);
@@ -617,11 +657,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         : details.localFocalPoint.dy;
     _appliedDy = 0;
     _verticalPanEngaged = false;
+    _isPlainPan = false;
     _gestureStartContentPixelAtFocal = _ctx.scrollOffset + focalX;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     if (_crosshairActive) {
+      _isPlainPan = false;
       return; // the finger is dragging the crosshair, not the chart
     }
     final startExtent = _gestureStartSlotExtent;
@@ -648,6 +690,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     final newScrollOffset = newContentPixelAtFocal - focalX;
 
     _ctx.setSlotExtentAndScroll(newSlotExtent, newScrollOffset);
+    _isPlainPan = widget.panEnabled && newSlotExtent == startExtent;
 
     if (widget.panEnabled) {
       // Cumulative from the gesture's start.
@@ -685,12 +728,82 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     _gestureStartFocalY = null;
     _verticalPanEngaged = false;
     _gestureStartContentPixelAtFocal = null;
+    // A finger lifted from a pinch ends a gesture too, and the ones left
+    // start the next: only the last one to go can throw the chart.
+    if (_isPlainPan &&
+        details.pointerCount == 0 &&
+        !_multiTouchSinceFirstDown &&
+        _gestureKind != PointerDeviceKind.mouse) {
+      _startMomentum(details.velocity.pixelsPerSecond.dx);
+    }
+    _isPlainPan = false;
+  }
+
+  // --- momentum -----------------------------------------------------------
+
+  /// Lets the chart glide on at [velocity], the horizontal speed it was let go
+  /// at in logical pixels a second, until it runs out of speed, reaches the
+  /// end of the scroll range or something else moves the view.
+  void _startMomentum(double velocity) {
+    if (!widget.momentumEnabled || velocity.abs() < kMinFlingVelocity) {
+      return;
+    }
+    // Content follows the finger, so the scroll offset moves the other way.
+    _momentum = FrictionSimulation(
+      _momentumDrag,
+      0,
+      -velocity.clamp(-kMaxFlingVelocity, kMaxFlingVelocity),
+      tolerance: const Tolerance(velocity: _momentumEndSpeed),
+    );
+    _momentumPosition = 0;
+    _momentumJumps = _ctx.jumps;
+    _ticker
+      ..stop()
+      ..start();
+  }
+
+  void _onMomentumTick(Duration elapsed) {
+    final momentum = _momentum;
+    if (momentum == null ||
+        !widget.panEnabled ||
+        !widget.momentumEnabled ||
+        _ctx.jumps != _momentumJumps) {
+      _stopMomentum();
+      return;
+    }
+    final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    final position = momentum.x(seconds);
+    final delta = position - _momentumPosition;
+    _momentumPosition = position;
+    final target = _ctx.scrollOffset + delta;
+    if (delta != 0) {
+      _ctx.panBy(delta);
+    }
+    final hitEnd = (_ctx.scrollOffset - target).abs() > 1e-6;
+    if (hitEnd || momentum.isDone(seconds)) {
+      _stopMomentum();
+    }
+  }
+
+  /// Ends a momentum pan where it is. Returns whether there was one.
+  bool _stopMomentum() {
+    if (_momentum == null) {
+      return false;
+    }
+    _ticker.stop();
+    // Rebuilt so the layers take taps again (see [_buildLayers]).
+    setState(() => _momentum = null);
+    return true;
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollInertiaCancelEvent) {
+      _stopMomentum(); // fingers put back on the trackpad
+    }
     if (event is! PointerScrollEvent) {
       return;
     }
+    _stopMomentum();
     final dx = event.scrollDelta.dx;
     final dy = event.scrollDelta.dy;
     // TradingView-style: a vertical-dominant wheel/trackpad scroll zooms x,
@@ -786,7 +899,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     final moved = (event.localPosition - downAt).distance > kTouchSlop;
     final quick = event.timeStamp - downTime < kLongPressTimeout;
     _endTouchCrosshair(clear: wasActive);
-    if (!wasActive && !moved && quick) {
+    if (!wasActive && !moved && quick && !_touchStoppedMomentum) {
       _updateHighlight(event.localPosition); // a tap
     }
   }
@@ -1078,11 +1191,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
 
   Widget _buildLayers(double width, double height) {
     final size = Size(width, height);
-    Widget stack = Stack(
-      children: [
-        for (final layer in widget.layers)
-          Positioned.fill(child: _buildLayer(layer, size)),
-      ],
+    // While the chart glides, a touch stops it and is not meant for whatever
+    // happens to pass under the finger, as in any Flutter scrollable.
+    Widget stack = IgnorePointer(
+      ignoring: _momentum != null,
+      child: Stack(
+        children: [
+          for (final layer in widget.layers)
+            Positioned.fill(child: _buildLayer(layer, size)),
+        ],
+      ),
     );
 
     if (widget.crosshairEnabled) {
@@ -1101,6 +1219,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           return;
         }
         _activePointers++;
+        _gestureKind = event.kind;
+        _touchStoppedMomentum = _stopMomentum();
         if (_activePointers == 1) {
           _lastPointerDownX = event.localPosition.dx;
           _lastPointerDownY = event.localPosition.dy;
@@ -1109,6 +1229,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
           _multiTouchSinceFirstDown = true;
         }
         _onTouchDown(event);
+      },
+      onPointerPanZoomStart: (event) {
+        _gestureKind = event.kind;
+        _multiTouchSinceFirstDown = false;
+        _stopMomentum();
       },
       onPointerMove: _onTouchMove,
       onPointerUp: (event) {

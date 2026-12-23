@@ -205,6 +205,7 @@ class InteractiveChartContext extends ChangeNotifier {
   /// pan+pinch never drifts.
   void setSlotExtentAndScroll(double newSlotExtent, double newScrollOffset) {
     _pin = null;
+    _jumps++;
     _slotExtent = newSlotExtent.clamp(minSlotExtent, maxSlotExtent);
     _scrollOffset = newScrollOffset;
     _clampScroll();
@@ -238,8 +239,15 @@ class InteractiveChartContext extends ChangeNotifier {
     _notifyView();
   }
 
+  /// How often the view was placed somewhere ([jumpTo], or a zoom) rather than
+  /// moved along ([panBy]). A momentum pan stops when this changes: something
+  /// else has taken over the view.
+  int get jumps => _jumps;
+  int _jumps = 0;
+
   void jumpTo(double offset) {
     _pin = null;
+    _jumps++;
     _scrollOffset = offset;
     _clampScroll();
     _recomputeVisibleRange();

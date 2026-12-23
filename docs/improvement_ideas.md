@@ -7,7 +7,7 @@ open spec features. Each section is ordered by priority. See
 
 Performance items 1–6 are done; [poc_notes.md](poc_notes.md) describes how
 they work. Item 7 (measuring) has a benchmark project but no CI job yet; items
-8 and 9 come from what it found. Then smooth autoscale and momentum pan.
+8 and 9 come from what it found. Then smooth autoscale.
 
 ## Performance
 
@@ -84,7 +84,10 @@ Still open:
   twice each, on an otherwise idle machine, not by comparing runs made hours
   apart.
 
-### 8. Make tick selection cheaper
+### 8. Make tick selection cheaper (partly done)
+
+Done: the selected marks are cached by slot gap, and the sort is gone. Option 2
+below is still open.
 
 The time-axis marks are selected again whenever the zoom crosses into a new
 bucket (six per doubling). Profiling the pinch (50k bars, macOS) puts
@@ -128,8 +131,8 @@ would avoid shared mutable state, at the cost of a subtler invariant.
 - **Smooth autoscale.** Ease `valueMin`/`valueMax` towards the target with a
   short spring instead of snapping on each new visible range. The most
   noticeable polish item.
-- **Momentum pan.** There is no fling yet. A `FrictionSimulation` on drag end,
-  with a bounce at the overscroll limit, makes touch feel native.
+- **Momentum pan.** ✅ Touch and trackpad drags glide on when let go. It stops
+  dead at the ends of the range; a bounce there would feel more native.
 - **Animated jump.** `animateToLatest({duration, curve})` on the controller,
   alongside `jumpToLatest`.
 - **Live ticks.**
