@@ -49,6 +49,20 @@ abstract class ChartLayer<T> {
   /// not follow the crosshair.
   bool get dependsOnHighlight => false;
 
+  /// Whether [build] and the axis overlays read the pointer's position
+  /// (`ctx.pointer`), and must be rebuilt when it moves within a slot. Defaults
+  /// to false.
+  bool get dependsOnPointer => false;
+
+  /// Like [buildValueAxisOverlay], on the time-axis gutter. `ctx.xOf` maps a
+  /// slot to an x inside it. Not called when the chart has no time axis.
+  // ignore: saropa_lints/prefer_static_method, saropa_lints/function_always_returns_null -- overridable defaults
+  Widget? buildTimeAxisOverlay({
+    required Size size,
+    required InteractiveChartContext ctx,
+    required List<T> data,
+  }) => null;
+
   /// Optional content painted on top of the value-axis gutter, e.g. a price
   /// tag. [size] is the gutter's own size (its width by the viewport's
   /// height), and `ctx.yOf` maps a value to a y inside it, because the gutter

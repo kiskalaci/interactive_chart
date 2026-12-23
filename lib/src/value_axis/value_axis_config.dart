@@ -7,6 +7,7 @@ class ValueAxisConfig extends Equatable {
   const ValueAxisConfig({
     this.placement = ValueAxisPlacement.right,
     this.formatter,
+    this.minWidth = 0,
     this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFF757575)),
   });
 
@@ -18,6 +19,10 @@ class ValueAxisConfig extends Equatable {
   /// apart.
   final String Function(double value)? formatter;
 
+  /// The least width of the axis. It grows to fit its labels by itself; widen
+  /// it for a custom widget on it, which cannot be measured in advance.
+  final double minWidth;
+
   /// Style for the tick labels.
   final TextStyle textStyle;
 
@@ -28,10 +33,12 @@ class ValueAxisConfig extends Equatable {
     ValueAxisPlacement? placement,
     String Function(double value)? formatter,
     TextStyle? textStyle,
+    double? minWidth,
   }) => ValueAxisConfig(
     placement: placement ?? this.placement,
     formatter: formatter ?? this.formatter,
     textStyle: textStyle ?? this.textStyle,
+    minWidth: minWidth ?? this.minWidth,
   );
 
   /// Formats [value]. Without a [formatter], [decimals] places are used
@@ -40,5 +47,5 @@ class ValueAxisConfig extends Equatable {
       formatter?.call(value) ?? value.toStringAsFixed(decimals);
 
   @override
-  List<Object?> get props => [placement, formatter, textStyle];
+  List<Object?> get props => [placement, formatter, textStyle, minWidth];
 }

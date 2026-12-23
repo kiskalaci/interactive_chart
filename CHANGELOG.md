@@ -1,5 +1,8 @@
 ## Unreleased
 
+* **Breaking:** `CrosshairLayer` draws its value label on the value axis and its time label on the time axis instead of inside the viewport. The value is cropped, not rounded.
+* `CrosshairLayer`: `snapTo` (`snap` or `free`), dashed lines (`lineStyle`, `dashLength`, `dashGap`), `labelBorderRadius`, and five slot builders (`leftBuilder`, `rightBuilder`, `topBuilder`, `bottomBuilder`, `centerBuilder`) that get the highlighted `TickMark` and value. The default label is the new `CrosshairBadge`. A still mouse now follows the slots under it on pan and zoom.
+* New `ChartLayer.buildTimeAxisOverlay` and `dependsOnPointer`, and `ValueAxisConfig.minWidth`.
 * While autoscale is on, candles, lines and the shading under a line stay above a `HistogramLayer`'s strip instead of being painted over its bars. With autoscale off nothing changes. Custom layers can reserve room at the bottom the same way with the new `ChartLayer.reservedBottomFraction`.
 * **Breaking:** `HistogramLayer.contributesToExtent` is removed. A histogram never affects autoscale: its bars are scaled to their own strip, so making room for them on the value axis only flattened the other series.
 * `HistogramLayer.color` can be null, which leaves out the stripe along the top of the strip. The bars then need a `colorOf`.

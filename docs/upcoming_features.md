@@ -1,7 +1,7 @@
 # Upcoming features
 
 Planned changes to the crosshair (`lib/src/layers/crosshair_layer.dart`).
-Nothing here is implemented yet. See [requirements.md](requirements.md) for the
+Implemented. See [requirements.md](requirements.md) for the
 specification and [improvement_ideas.md](improvement_ideas.md) for the wider
 backlog.
 
@@ -11,21 +11,21 @@ backlog.
 | 2 | [Choose what the crosshair snaps to](#2-choose-what-the-crosshair-snaps-to) | Feature |
 | 3 | [Solid or dashed lines](#3-solid-or-dashed-lines) | Feature |
 | 4 | [Rounded value badge](#4-rounded-value-badge) | Feature |
-| 5 | [Custom widget at the centre](#5-custom-widget-at-the-centre) | Feature |
+| 5 | [Five slot builders](#5-five-slot-builders) | Feature |
 
-Names and defaults below are proposals. With the defaults, items 2 to 5 change
-nothing for existing charts; item 1 moves the value badge.
+With the defaults, items 2 to 5 change nothing for existing charts; item 1
+moves the value badge to the value axis and the time badge to the time axis.
 
 ```dart
 CrosshairLayer<Candle>(
   valueOf: (c) => c.close,
   timeOf: (c) => c.time,
-  snapTo: CrosshairSnapTo.x,
+  snapTo: CrosshairSnapTo.free,
   lineStyle: CrosshairLineStyle.dashed,
   dashLength: 4,
   dashGap: 3,
   labelBorderRadius: const BorderRadius.all(Radius.circular(4)),
-  centerBuilder: (context) => const Icon(Icons.add, size: 16),
+  centerBuilder: (context, tickMark, value) => const Icon(Icons.add, size: 16),
 )
 ```
 
@@ -42,7 +42,8 @@ way `PriceTagLayer` draws its tag.
 - Without a value axis, keep the badge in the viewport as it is now (R-INT-2).
   The layer cannot currently tell whether there is an axis, so the context has
   to expose it.
-- The time badge stays where it is.
+- The time badge is drawn on the time axis the same way, through a new
+  `buildTimeAxisOverlay` hook. Without a time axis it stays in the viewport.
 - Crop the value with `truncateToDecimals` instead of rounding it, as the price
   tag does. Otherwise the same price could read differently in the two tags.
   The number of decimals still follows the axis labels.
@@ -54,46 +55,35 @@ Implementation notes:
   `dependsOnHighlight` need the same `ListenableBuilder` on `highlightChanges`
   that `_buildLayer` uses, without rebuilding the axis labels (R-PERF-4).
 - **Axis width.** The axis only grows, and is not measured on a highlight
-  change. `measureValueAxisOverlayWidth` should reserve room for the widest
-  value in the visible range, so the axis does not widen during a hover.
+  change. `measureValueAxisOverlayWidth` reserves room for both ends of the
+  axis, which a free-roaming pointer can reach. Custom widgets cannot be
+  measured in advance, so `ValueAxisConfig.minWidth` widens the axis for them.
 - **Overlap.** Overlays stack in layer order. The crosshair has to come after
   `PriceTagLayer` for its badge to be on top.
 
 ## 2. Choose what the crosshair snaps to
 
-A `snapTo` parameter decides which lines snap to the data and which follow the
-pointer.
+The vertical line always snaps to a slot's centre. `snapTo` decides what the
+horizontal line does.
 
-| `CrosshairSnapTo` | Vertical line | Horizontal line | Value shown |
-|---|---|---|---|
-| `both` (default, as today) | Slot centre | The datum's value | The datum's value |
-| `x` | Slot centre | Pointer | Value at the pointer's height |
-| `y` | Pointer | The datum's value | The datum's value |
-| `none` (free roaming) | Pointer | Pointer | Value at the pointer's height |
+| `CrosshairSnapTo` | Horizontal line | Value |
+|---|---|---|
+| `snap` (default) | The datum's value | The datum's value |
+| `free` | Follows the pointer | The value at the pointer's height |
 
-The time badge always shows the time of the slot under the pointer, because
-there is no time between two slots. It is centred on the vertical line.
-
-In the empty space right of the newest candle, `x` and `none` still show the
-horizontal line and its value, which helps with reading price levels. `both`
-and `y` show only the vertical line and the time there, as today, because there
-is no datum to read.
+In the empty space right of the newest candle, `free` still shows the line and
+its value; `snap` shows only the vertical line and the time, as there is no
+datum. Over a histogram's strip, `free` reads the value axis there, like the
+axis labels do.
 
 Implementation notes:
 
-- The context stores only the highlighted slot, and `setHighlighted` ignores
-  moves within the same slot. It also needs the pointer position, cleared
-  together with the highlight. `ctx.valueOfViewportY` turns it into a value.
-- A move within a slot should fire `highlightChanges` only.
-  `notifyListeners` would also call `onIndexHighlighted` again for the same
-  slot.
-- Zooming or panning under a still pointer must keep the lines, the value and
-  the time in agreement.
-- `x` and `none` need no `valueOf`, since the value comes from the pointer.
-- R-INT-1 requires horizontal snapping. It has to be reworded to make that the
-  default rather than the only behaviour.
-- R-TIME-29 forbids a value readout over a projected slot. It has to be reworded
-  to forbid only a datum's value, not the value at the pointer.
+- The context also needs the pointer position, cleared with the highlight. A
+  move within a slot must not call `onIndexHighlighted` again, and only rebuilds
+  layers that follow the pointer (`ChartLayer.dependsOnPointer`).
+- Panning or zooming under a still mouse reads the slot under it again.
+- `free` needs no `valueOf`.
+- R-INT-1 and R-TIME-29 have to be reworded to match.
 
 ## 3. Solid or dashed lines
 
@@ -116,27 +106,40 @@ Implementation notes:
 rounds the corners of the value badge, both on the axis and in the viewport
 fallback. The time badge uses it too, so the two match.
 
-## 5. Custom widget at the centre
+## 5. Five slot builders
 
-`centerBuilder`, a `WidgetBuilder?` that defaults to null, builds a widget where
-the two lines cross, such as an icon or a ring.
+`leftBuilder` and `rightBuilder` sit at the ends of the horizontal line,
+`topBuilder` and `bottomBuilder` at the ends of the vertical line, and
+`centerBuilder` where they cross. All share one signature:
 
-- The widget is centred on the crossing point at its own size, above the lines.
-  Near an edge it stays centred and is clipped by the viewport.
-- It is not built when there is no horizontal line to cross.
-- It ignores pointer events, like the rest of the crosshair, so it never blocks
-  a pan or a tap.
+```dart
+typedef CrosshairSlotBuilder = Widget Function(
+  BuildContext context, TickMark tickMark, double? value);
+```
+
+- `tickMark` describes the highlighted slot (index, time, weight, projected).
+- `value` is null when there is no horizontal line. `left`, `right` and
+  `center` are not built then.
+- A slot on the side of an axis is drawn on that axis; the others in the
+  viewport.
+- The value axis slot and the time axis slot default to `CrosshairBadge`, a
+  stateless widget. Without that axis, `right` or `bottom` takes its place. The
+  other slots default to nothing.
+- The centre widget is clipped at the viewport's edges; the others are kept
+  inside their area.
+- All slots ignore pointer events.
 
 ## Order of work
 
-1. Item 1, because it changes how the badge is built.
-2. Item 2, which adds the pointer position to the context.
-3. Items 3 to 5, in any order.
+1. `CrosshairBadge` and the pointer position (items 2 and 4).
+2. The slot builders in the viewport (item 5).
+3. The axis overlays (item 1).
+4. Dashed lines (item 3).
 
 ## Done when
 
 - `test/crosshair_test.dart` covers every `snapTo` mode with mouse and touch,
-  both line styles, the border radius and the centre widget.
+  both line styles, the border radius and every slot.
 - The value badge is tested with the axis on the left, on the right and absent.
   TC-CROSS-01 and TC-CROSS-10, which cover the badges today, are updated where
   the position changed.

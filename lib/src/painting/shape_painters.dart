@@ -293,3 +293,59 @@ class LinePainter extends CustomPainter {
       old.color != color ||
       old.strokeWidth != strokeWidth;
 }
+
+/// Paints a dashed line along the longer side of its box, on physical pixels
+/// ([devicePixelRatio]).
+class DashedLinePainter extends CustomPainter {
+  const DashedLinePainter({
+    required this.color,
+    required this.dashLength,
+    required this.dashGap,
+    this.devicePixelRatio = 1,
+  });
+
+  final Color color;
+  final double dashLength;
+  final double dashGap;
+  final double devicePixelRatio;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fill = Paint()..color = color;
+    for (final dash in dashes(size)) {
+      canvas.drawRect(dash, fill);
+    }
+  }
+
+  /// The dashes of a line filling [size], as they are drawn.
+  List<Rect> dashes(Size size) {
+    final horizontal = size.width >= size.height;
+    final length = horizontal ? size.width : size.height;
+    final rects = <Rect>[];
+    // A dash of no length would never reach the end.
+    final step = math.max(1 / devicePixelRatio, dashLength + dashGap);
+    for (var from = 0.0; from < length; from += step) {
+      final to = math.min(length, from + dashLength);
+      rects.add(
+        snapRectEdges(
+          horizontal
+              ? Rect.fromLTRB(from, 0, to, size.height)
+              : Rect.fromLTRB(0, from, size.width, to),
+          devicePixelRatio,
+        ),
+      );
+    }
+    return rects;
+  }
+
+  /// Painting only, like the other painters here.
+  @override
+  bool hitTest(Offset position) => false;
+
+  @override
+  bool shouldRepaint(DashedLinePainter old) =>
+      old.color != color ||
+      old.dashLength != dashLength ||
+      old.dashGap != dashGap ||
+      old.devicePixelRatio != devicePixelRatio;
+}

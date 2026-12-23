@@ -1,9 +1,12 @@
 import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
+import "package:flutter/painting.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
+import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
+import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
 
 /// Shared render/interaction state for one `InteractiveChart`.
 ///
@@ -30,6 +33,7 @@ class InteractiveChartContext extends ChangeNotifier {
 
   final _view = _Signal();
   final _highlight = _Signal();
+  final _pointer = _Signal();
 
   /// Notifies when the view changes: scroll, zoom, the value extent or
   /// autoscale. Never for a highlight change.
@@ -38,6 +42,9 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Notifies when [highlightedIndex] or [highlightedProjectedTime] changes,
   /// and for nothing else.
   Listenable get highlightChanges => _highlight;
+
+  /// Notifies when [pointer] moves within the highlighted slot.
+  Listenable get pointerChanges => _pointer;
 
   void _notifyView() {
     _view.fire();
@@ -113,11 +120,22 @@ class InteractiveChartContext extends ChangeNotifier {
   /// [autoscale] is off: a manual extent can put any value there.
   double reservedBottomFraction = 0;
 
+  /// Where the axes are, null for an axis the chart does not have. Set by the
+  /// chart on every build.
+  ValueAxisPlacement? valueAxisPlacement;
+  TimeAxisPlacement? timeAxisPlacement;
+
+  /// Describes the slot at an index, real or projected. Set by the chart.
+  TickMark Function(int index)? tickMarkAt;
+
   List<double> valueTicks = const [];
   List<TickMark> timeTicks = const [];
 
   int? highlightedIndex;
   DateTime? highlightedProjectedTime;
+
+  /// Where the pointer that placed the highlight is, in viewport coordinates.
+  Offset? pointer;
 
   /// How far past the newest datum overscroll is allowed (R-SCROLL-4).
   double get maxOverscrollPx => viewportWidth * 0.5;
@@ -259,9 +277,15 @@ class InteractiveChartContext extends ChangeNotifier {
     _notifyView();
   }
 
-  void setHighlighted(int? index, {DateTime? projectedTime}) {
+  void setHighlighted(int? index, {DateTime? projectedTime, Offset? pointer}) {
+    final at = index == null ? null : pointer;
+    final moved = this.pointer != at;
+    this.pointer = at;
     if (highlightedIndex == index &&
         highlightedProjectedTime == projectedTime) {
+      if (moved) {
+        _pointer.fire();
+      }
       return;
     }
     highlightedIndex = index;
@@ -357,6 +381,7 @@ class InteractiveChartContext extends ChangeNotifier {
   void dispose() {
     _view.dispose();
     _highlight.dispose();
+    _pointer.dispose();
     super.dispose();
   }
 }

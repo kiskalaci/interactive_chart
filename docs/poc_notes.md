@@ -758,6 +758,11 @@ highlights slot 0.
 | TC-CROSS-08 | ✅ `CrosshairLayer` without `valueOf` / `timeOf` | Missing badges are omitted; no exception | W | P1 |
 | TC-CROSS-09 | ✅ Hover left of the first slot | Highlight cleared | W | P2 |
 | TC-CROSS-10 | ✅ Badges near viewport edges | Badges are not clipped | W, G | P1 |
+| TC-CROSS-11 | ✅ `CrosshairSnapTo.free` | The horizontal line and value follow the pointer, also over projected slots; the vertical line snaps | W | P0 |
+| TC-CROSS-12 | ✅ Value and time on the axes, both placements | Default badges are drawn on the axis, without rebuilding other layers | W | P0 |
+| TC-CROSS-13 | ✅ Five slot builders | Each gets the tick mark and value, and is placed at its end of a line or the crossing | W | P1 |
+| TC-CROSS-14 | ✅ Dashed lines, badge border radius | As configured | U, W | P2 |
+| TC-CROSS-15 | ✅ Pan under a still mouse | The highlight follows the slot under the pointer | W | P1 |
 
 ### 10. Controller and callbacks (§10)
 

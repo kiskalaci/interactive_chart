@@ -283,6 +283,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       ..setSlotCount(widget.data.length)
       ..addListener(_onContextChanged);
     _ctx.viewChanges.addListener(_onViewChanged);
+    _ctx.tickMarkAt = _tickMarkAt;
     _attachController();
     // Prevents the browser's native "swipe to navigate back/forward" for
     // horizontal trackpad scroll while the pointer is over the chart —
@@ -370,6 +371,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   /// be rebuilt. A highlight change does not come through here; only the
   /// layers that depend on it rebuild (see [_buildLayer]).
   void _onViewChanged() {
+    // A still mouse is over another slot once the view has moved under it.
+    final hover = _hoverPosition;
+    if (hover != null) {
+      _updateHighlight(hover);
+    }
     // POC simplification of R-PERF-1/R-LAYOUT-2: a real implementation keeps
     // this to render-object markNeedsPaint and never rebuilds the widget
     // tree. Rebuilding here is simple and correct but costs more than
@@ -638,10 +644,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     if (widget.valueAxis == null) {
       return;
     }
-    var measured = measureValueAxisWidth(
-      _ctx,
-      widget.valueAxis!,
-      textScaler: _textScaler,
+    var measured = math.max(
+      widget.valueAxis!.minWidth,
+      measureValueAxisWidth(_ctx, widget.valueAxis!, textScaler: _textScaler),
     );
     for (final layer in widget.layers) {
       measured = math.max(
@@ -868,6 +873,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   Duration? _touchDownTime;
   bool _crosshairActive = false;
 
+  /// Where the mouse is over the viewport, if it is.
+  Offset? _hoverPosition;
+
   void _onTouchDown(PointerDownEvent event) {
     if (!mounted) {
       return; // a gesture that began before this chart was removed
@@ -961,14 +969,41 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       return;
     }
     if (index < widget.data.length) {
-      _ctx.setHighlighted(index);
+      _ctx.setHighlighted(index, pointer: localPosition);
     } else {
       final projected = projectTimes(
         _tailTimes(),
         index - widget.data.length + 1,
       );
-      _ctx.setHighlighted(index, projectedTime: projected.lastOrNull);
+      _ctx.setHighlighted(
+        index,
+        projectedTime: projected.lastOrNull,
+        pointer: localPosition,
+      );
     }
+  }
+
+  /// The slot at [index] as a tick mark, whether or not it has a label.
+  TickMark _tickMarkAt(int index) {
+    final time = _timeAt(index);
+    return TickMark(
+      index: index,
+      time: time,
+      // R-TIME-2: the first datum opens with maximum context.
+      weight: index <= 0
+          ? TickMarkWeight.year
+          : timeWeight(_timeAt(index - 1), time),
+      projected: index >= widget.data.length,
+    );
+  }
+
+  DateTime _timeAt(int index) {
+    final data = widget.data;
+    if (index < data.length) {
+      return widget.timeOf(data[index]);
+    }
+    final projected = projectTimes(_tailTimes(), index - data.length + 1);
+    return projected.lastOrNull ?? DateTime.now();
   }
 
   /// The times of the newest data, as many as [projectTimes] reads to infer
@@ -1120,6 +1155,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       );
 
       _ctx
+        ..valueAxisPlacement = showValueAxis ? valueAxis?.placement : null
+        ..timeAxisPlacement = showTimeAxis ? timeAxis?.placement : null
         ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
         ..setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
@@ -1142,14 +1179,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
                     Positioned.fill(
                       child: ValueAxisView(ctx: _ctx, config: valueAxis),
                     ),
-                    for (final layer in widget.layers)
-                      if (layer.buildValueAxisOverlay(
-                            size: Size(_valueAxisWidth, viewportHeight),
-                            ctx: _ctx,
-                            data: widget.data,
-                          )
-                          case final overlay?)
-                        Positioned.fill(child: overlay),
+                    ..._axisOverlays(
+                      (layer) => layer.buildValueAxisOverlay(
+                        size: Size(_valueAxisWidth, viewportHeight),
+                        ctx: _ctx,
+                        data: widget.data,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -1161,7 +1197,20 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
               height: _timeAxisHeight,
               width: viewportWidth,
               child: _wrapTimeAxisGutter(
-                TimeAxisView(ctx: _ctx, config: timeAxis),
+                Stack(
+                  children: [
+                    Positioned.fill(
+                      child: TimeAxisView(ctx: _ctx, config: timeAxis),
+                    ),
+                    ..._axisOverlays(
+                      (layer) => layer.buildTimeAxisOverlay(
+                        size: Size(viewportWidth, _timeAxisHeight),
+                        ctx: _ctx,
+                        data: widget.data,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             );
 
@@ -1206,14 +1255,40 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   /// crosshair, say) does not repaint the others. A layer that reads the
   /// highlight is rebuilt on its own whenever the highlight changes.
   Widget _buildLayer(ChartLayer<T> layer, Size size) => RepaintBoundary(
-    child: layer.dependsOnHighlight
+    child: _follows(layer)
         ? ListenableBuilder(
-            listenable: _ctx.highlightChanges,
+            listenable: _changesFor(layer),
             builder: (context, _) =>
                 layer.build(size: size, ctx: _ctx, data: widget.data),
           )
         : layer.build(size: size, ctx: _ctx, data: widget.data),
   );
+
+  /// Whether [layer] is rebuilt as the crosshair moves.
+  bool _follows(ChartLayer<T> layer) =>
+      layer.dependsOnHighlight || layer.dependsOnPointer;
+
+  Listenable _changesFor(ChartLayer<T> layer) => layer.dependsOnPointer
+      ? Listenable.merge([_ctx.highlightChanges, _ctx.pointerChanges])
+      : _ctx.highlightChanges;
+
+  /// The layers' overlays on one axis gutter. A layer that follows the
+  /// crosshair keeps its place even while it draws nothing, so that it can
+  /// draw later without the chart being rebuilt.
+  List<Widget> _axisOverlays(Widget? Function(ChartLayer<T> layer) build) => [
+    for (final layer in widget.layers)
+      if (_follows(layer))
+        Positioned.fill(
+          child: RepaintBoundary(
+            child: ListenableBuilder(
+              listenable: _changesFor(layer),
+              builder: (context, _) => build(layer) ?? const SizedBox.shrink(),
+            ),
+          ),
+        )
+      else if (build(layer) case final overlay?)
+        Positioned.fill(child: overlay),
+  ];
 
   Widget _buildLayers(double width, double height) {
     final size = Size(width, height);
@@ -1232,8 +1307,14 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     if (widget.crosshairEnabled) {
       // ignore: saropa_lints/avoid_hover_only -- Listener below handles touch
       stack = MouseRegion(
-        onHover: (event) => _updateHighlight(event.localPosition),
-        onExit: (_) => _clearHighlight(),
+        onHover: (event) {
+          _hoverPosition = event.localPosition;
+          _updateHighlight(event.localPosition);
+        },
+        onExit: (_) {
+          _hoverPosition = null;
+          _clearHighlight();
+        },
         child: stack,
       );
     }

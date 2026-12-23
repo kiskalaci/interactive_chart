@@ -79,6 +79,38 @@ Widget interactiveChartUseCase(BuildContext context) => _InteractiveChartDemo(
     label: "Crosshair enabled",
     initialValue: true,
   ),
+  snapTo: context.knobs.object.dropdown(
+    label: "Crosshair snaps to",
+    options: CrosshairSnapTo.values,
+    labelBuilder: (v) => v.name,
+    initialOption: CrosshairSnapTo.snap,
+  ),
+  lineStyle: context.knobs.object.dropdown(
+    label: "Crosshair line",
+    options: CrosshairLineStyle.values,
+    labelBuilder: (v) => v.name,
+    initialOption: CrosshairLineStyle.solid,
+  ),
+  dashLength: context.knobs.double.slider(
+    label: "Dash length",
+    initialValue: 4,
+    min: 1,
+    max: 16,
+  ),
+  dashGap: context.knobs.double.slider(
+    label: "Dash gap",
+    initialValue: 3,
+    max: 16,
+  ),
+  labelRadius: context.knobs.double.slider(
+    label: "Crosshair label radius",
+    initialValue: 0,
+    max: 12,
+  ),
+  showCenterIcon: context.knobs.boolean(
+    label: "Crosshair centre icon",
+    initialValue: false,
+  ),
 );
 
 enum _SeriesType { candles, ohlc, line }
@@ -98,6 +130,12 @@ class _InteractiveChartDemo extends StatefulWidget {
     required this.verticalPanThreshold,
     required this.zoomEnabled,
     required this.crosshairEnabled,
+    required this.snapTo,
+    required this.lineStyle,
+    required this.dashLength,
+    required this.dashGap,
+    required this.labelRadius,
+    required this.showCenterIcon,
   });
 
   final ChartAnchor initialAnchor;
@@ -113,6 +151,12 @@ class _InteractiveChartDemo extends StatefulWidget {
   final double verticalPanThreshold;
   final bool zoomEnabled;
   final bool crosshairEnabled;
+  final CrosshairSnapTo snapTo;
+  final CrosshairLineStyle lineStyle;
+  final double dashLength;
+  final double dashGap;
+  final double labelRadius;
+  final bool showCenterIcon;
 
   @override
   State<_InteractiveChartDemo> createState() => _InteractiveChartDemoState();
@@ -535,6 +579,17 @@ class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
                       CrosshairLayer<Candle>(
                         valueOf: (c) => c.close,
                         timeOf: (c) => c.time,
+                        snapTo: widget.snapTo,
+                        lineStyle: widget.lineStyle,
+                        dashLength: widget.dashLength,
+                        dashGap: widget.dashGap,
+                        labelBorderRadius: BorderRadius.all(
+                          Radius.circular(widget.labelRadius),
+                        ),
+                        centerBuilder: widget.showCenterIcon
+                            ? (context, tickMark, value) =>
+                                  const Icon(Icons.add_circle_outline, size: 16)
+                            : null,
                       ),
                     ],
                   ),

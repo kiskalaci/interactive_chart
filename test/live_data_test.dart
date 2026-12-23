@@ -178,7 +178,7 @@ void main() {
 
   group("TC-LIVE-04 ticks while the crosshair is shown", () {
     final badges = find.byWidgetPredicate(
-      (w) => w is Container && w.color == const Color(0xFF222BBB),
+      (w) => w is CrosshairBadge && w.background == const Color(0xFF222BBB),
     );
 
     String? valueBadge(WidgetTester tester) {

@@ -563,8 +563,9 @@ most recent, most important data.
 - **R-TIME-28 [M]** Projected slots never contribute to autoscale (R-SCALE-8).
   Scrolling into empty space must not change the value extent.
 - **R-TIME-29 [M]** The crosshair over a projected slot shows the projected
-  **time** badge only — no value readout, no tooltip row for a datum that does
-  not exist. `onIndexHighlighted` reports `null`; a separate
+  **time** badge and no datum's value or tooltip row, as the datum does not
+  exist. A horizontal line that follows the pointer still shows the value under
+  the pointer. `onIndexHighlighted` reports `null`; a separate
   `onProjectedTimeHighlighted(DateTime)` carries the time for callers that want
   it. Hit-testing must never return a projected index where a datum index is
   expected.
@@ -655,8 +656,9 @@ boundary and so wins the month weight, replacing its day number.
 ## 9. Interaction and readout
 
 - **R-INT-1 [M]** A crosshair follows the pointer on desktop and a long-press
-  drag on touch, snapping horizontally to the nearest slot centre and reading
-  the exact value at that slot.
+  drag on touch. Its vertical line snaps to the nearest slot centre. Its
+  horizontal line snaps to the exact value at that slot by default, or follows
+  the pointer.
 - **R-INT-2 [M]** The crosshair must project labelled badges onto whichever
   axes are present, and must degrade gracefully when they are absent.
 - **R-INT-3 [M]** A caller-supplied builder renders the tooltip/legend content

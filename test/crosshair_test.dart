@@ -66,7 +66,7 @@ Finder get _lines => find.byWidgetPredicate(
 );
 
 Finder get _badges => find.byWidgetPredicate(
-  (w) => w is Container && w.color == _badgeColor,
+  (w) => w is CrosshairBadge && w.background == _badgeColor,
   description: "crosshair badge",
 );
 
