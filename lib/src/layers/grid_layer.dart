@@ -7,9 +7,10 @@ import "package:interactive_chart/src/layer.dart";
 /// (R-TIME-26). Purely decorative, so it never intercepts gestures meant for
 /// the layers above it.
 class GridLayer<T> extends ChartLayer<T> {
-  const GridLayer({this.color = const Color(0x1F000000)});
+  const GridLayer({this.color});
 
-  final Color color;
+  /// Colour of the lines. Null takes the theme's.
+  final Color? color;
 
   @override
   Widget build({
@@ -17,13 +18,15 @@ class GridLayer<T> extends ChartLayer<T> {
     required InteractiveChartContext ctx,
     required List<T> data,
   }) {
+    final color = this.color ?? ctx.theme.grid.color;
+    final lineWidth = ctx.theme.grid.lineWidth;
     final lines = <Widget>[
       for (final v in ctx.valueTicks)
         Positioned(
           left: 0,
           top: ctx.snap(ctx.yOf(v)),
           width: size.width,
-          height: 1,
+          height: lineWidth,
           child: ColoredBox(color: color),
         ),
       ..._timeLines(size, ctx),
@@ -55,9 +58,9 @@ class GridLayer<T> extends ChartLayer<T> {
       yield Positioned(
         left: ctx.snap(x),
         top: 0,
-        width: 1,
+        width: ctx.theme.grid.lineWidth,
         height: size.height,
-        child: ColoredBox(color: color),
+        child: ColoredBox(color: color ?? ctx.theme.grid.color),
       );
     }
   }

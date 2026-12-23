@@ -22,6 +22,8 @@ import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 import "package:interactive_chart/src/value_axis/block_extents.dart";
 import "package:interactive_chart/src/web/scroll_guard.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme_data.dart";
 export "package:interactive_chart/src/time_axis/time_axis.dart";
 export "package:interactive_chart/src/time_axis/time_axis_config.dart";
 export "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -124,8 +126,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   late final InteractiveChartContext _ctx;
   InteractiveChartController? _ownedController;
 
-  double _valueAxisWidth = 56;
-  static const double _timeAxisBaseHeight = 22;
+  /// The value axis' width once it has grown past the theme's initial one.
+  double? _grownValueAxisWidth;
+
+  double get _valueAxisWidth =>
+      _grownValueAxisWidth ?? _ctx.theme.valueAxis.initialWidth;
 
   /// Set at the start of each build so the axis measurements honour the
   /// user's text scale.
@@ -133,7 +138,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
 
   /// The time axis grows with the text scale (never below its base height).
   double get _timeAxisHeight =>
-      _timeAxisBaseHeight * math.max(1.0, _textScaler.scale(1));
+      _ctx.theme.timeAxis.height * math.max(1.0, _textScaler.scale(1));
 
   int? _lastAutoscaleStart;
   int? _lastAutoscaleEnd;
@@ -408,6 +413,26 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     return renderObject.localToGlobal(Offset.zero) & renderObject.size;
   }
 
+  /// Takes on [theme], and recomputes what was derived from the old one.
+  void _applyTheme(InteractiveChartThemeData theme) {
+    final old = _ctx.theme;
+    if (old == theme) {
+      return;
+    }
+    _ctx.theme = theme;
+    _autoscaleDirty = true;
+    if (old.timeAxis.minLabelSpacing != theme.timeAxis.minLabelSpacing) {
+      _lastTickSlotExtentBucket = null;
+      _tickMarksByGap.clear();
+    }
+    // The axis only ever grows, so smaller labels need it to start over.
+    if (old.valueAxis.textStyle != theme.valueAxis.textStyle ||
+        old.valueAxis.labelPadding != theme.valueAxis.labelPadding ||
+        old.valueAxis.initialWidth != theme.valueAxis.initialWidth) {
+      _grownValueAxisWidth = null;
+    }
+  }
+
   void _recomputeDerivedState() {
     _maybeAutoscale();
     _maybeRebuildTimeTicks();
@@ -436,7 +461,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
           lo -= 0.5;
           hi += 0.5;
         }
-        final pad = (hi - lo) * 0.05;
+        final pad = (hi - lo) * _ctx.theme.autoscalePadding;
         final top = hi + pad;
         final reserved = extent == null ? 0.0 : _reservedBottomFraction();
         // Stretched downwards, so that `lo - pad` sits on top of the strip.
@@ -447,7 +472,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     } else {
       _ctx.reservedBottomFraction = 0;
     }
-    _ctx.valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax);
+    _ctx.valueTicks = niceValueTicks(
+      _ctx.valueMin,
+      _ctx.valueMax,
+      targetCount: _ctx.theme.valueAxis.tickCount,
+    );
   }
 
   /// The union of every layer's extent over `[start, end)`, or null if none
@@ -469,7 +498,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   double _reservedBottomFraction() {
     var reserved = 0.0;
     for (final layer in widget.layers) {
-      final fraction = layer.reservedBottomFraction;
+      final fraction = layer.reservedBottomFractionFor(_ctx.theme);
       if (fraction < 1) {
         reserved = math.max(reserved, fraction);
       }
@@ -551,7 +580,8 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   /// The marks for [slotExtent], selected from the current source unless they
   /// already were for its slot gap.
   List<TickMark> _tickMarksAt(double slotExtent) {
-    final gap = tickIndexGap(slotExtent);
+    final spacing = _ctx.theme.timeAxis.minLabelSpacing;
+    final gap = tickIndexGap(slotExtent, minLabelSpacingPx: spacing);
     final known = _tickMarksByGap[gap];
     if (known != null) {
       return known;
@@ -563,6 +593,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       times: _tickTimes,
       realCount: _tickRealCount,
       slotExtent: slotExtent,
+      minLabelSpacingPx: spacing,
       candidates: _tickCandidates,
     );
     _tickMarksByGap[gap] = marks;
@@ -645,7 +676,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       return;
     }
     var measured = math.max(
-      widget.valueAxis!.minWidth,
+      widget.valueAxis!.minWidth ?? _ctx.theme.valueAxis.minWidth,
       measureValueAxisWidth(_ctx, widget.valueAxis!, textScaler: _textScaler),
     );
     for (final layer in widget.layers) {
@@ -663,7 +694,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       // read during the layout pass currently in progress.
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          setState(() => _valueAxisWidth = measured);
+          setState(() => _grownValueAxisWidth = measured);
         }
       });
     }
@@ -1134,6 +1165,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
         return true;
       }(), "InteractiveChart requires bounded constraints.");
       _textScaler = MediaQuery.textScalerOf(context);
+      _applyTheme(InteractiveChartTheme.of(context));
       // An axis is only laid out when the chart is big enough to hold it and
       // still leave a viewport; in a tiny (or animating-from-zero) chart it
       // is dropped rather than overflowing.
@@ -1240,12 +1272,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       return SizedBox(
         width: constraints.maxWidth,
         height: constraints.maxHeight,
-        child: Column(
-          children: [
-            if (!timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-            Expanded(child: mainRow),
-            if (timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
-          ],
+        child: DecoratedBox(
+          // Paints nothing without a colour, and stays in the tree either way.
+          decoration: BoxDecoration(color: _ctx.theme.backgroundColor),
+          child: Column(
+            children: [
+              if (!timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
+              Expanded(child: mainRow),
+              if (timeOnBottom && timeAxisWidget != null) row(timeAxisWidget),
+            ],
+          ),
         ),
       );
     },

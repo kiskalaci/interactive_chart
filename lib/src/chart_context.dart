@@ -4,6 +4,7 @@ import "package:flutter/foundation.dart";
 import "package:flutter/painting.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme_data.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
@@ -79,6 +80,19 @@ class InteractiveChartContext extends ChangeNotifier {
   double viewportHeight = 0;
 
   int slotCount = 0;
+
+  /// How the chart looks. Set by the chart from its `BuildContext`.
+  InteractiveChartThemeData get theme => _theme;
+  InteractiveChartThemeData _theme = const InteractiveChartThemeData.light();
+
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
+  set theme(InteractiveChartThemeData value) {
+    if (_theme == value) {
+      return;
+    }
+    _theme = value;
+    bumpDataRevision(); // what was painted in the old look is stale
+  }
 
   /// Bumped every time the chart's parent rebuilds it (new data, data edited
   /// in place, or new layers). Anything cached from the data, such as a

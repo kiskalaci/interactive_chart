@@ -9,12 +9,8 @@ class TimeAxisConfig extends Equatable {
   const TimeAxisConfig({
     this.placement = TimeAxisPlacement.bottom,
     this.formatter,
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFF757575)),
-    this.emphasizedTextStyle = const TextStyle(
-      fontSize: 11,
-      color: Color(0xFF757575),
-      fontWeight: FontWeight.w600,
-    ),
+    this.textStyle,
+    this.emphasizedTextStyle,
   });
 
   /// Which edge of the chart the time axis sits on.
@@ -22,16 +18,19 @@ class TimeAxisConfig extends Equatable {
 
   /// Builds the label text for a mark at [DateTime] `time` with the given
   /// `weight` (the coarsest boundary it crosses, see [TickMarkWeight]). When
-  /// null, a default label for that weight is used.
+  /// null, the theme's formatter is used, or else a default label for that
+  /// weight.
   final String Function(DateTime time, TickMarkWeight weight)? formatter;
 
   /// Style for ordinary marks, those with a weight below [TickMarkWeight.month].
-  final TextStyle textStyle;
+  /// Null takes the theme's.
+  final TextStyle? textStyle;
 
   /// Style for marks with a weight of [TickMarkWeight.month] or more (month
   /// and year boundaries).
-  /// The heaviest weight on screen is additionally set in bold.
-  final TextStyle emphasizedTextStyle;
+  /// The heaviest weight on screen is additionally set in the theme's
+  /// `heaviestFontWeight`. Null takes the theme's.
+  final TextStyle? emphasizedTextStyle;
 
   /// A copy with the given fields replaced. A null argument keeps the current
   /// value, so [formatter] cannot be reset to the default through this.

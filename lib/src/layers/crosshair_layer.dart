@@ -3,9 +3,13 @@ import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/anchored_layout.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
+import "package:interactive_chart/src/theme/chart_marker_theme.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 import "package:interactive_chart/src/value_axis/value_axis_placement.dart";
+
+export "package:interactive_chart/src/theme/chart_marker_theme.dart"
+    show CrosshairLineStyle;
 
 /// What the horizontal line of a `CrosshairLayer` follows. The vertical line
 /// always snaps to the centre of a slot.
@@ -16,8 +20,6 @@ enum CrosshairSnapTo {
   /// The pointer, wherever it is.
   free,
 }
-
-enum CrosshairLineStyle { solid, dashed }
 
 /// Builds the widget of one of a `CrosshairLayer`'s slots. [tickMark] is the
 /// highlighted slot and [value] the value of the horizontal line, null when
@@ -42,27 +44,32 @@ class CrosshairLayer<T> extends ChartLayer<T> {
   const CrosshairLayer({
     this.valueOf,
     this.snapTo = CrosshairSnapTo.snap,
-    this.lineColor = const Color(0x80000000),
-    this.lineStyle = CrosshairLineStyle.solid,
-    this.dashLength = 4,
-    this.dashGap = 3,
+    this.lineColor,
+    this.lineStyle,
+    this.dashLength,
+    this.dashGap,
     this.leftBuilder,
     this.rightBuilder,
     this.topBuilder,
     this.bottomBuilder,
-  }) : assert(dashLength > 0, "dashLength must be positive"),
-       assert(dashGap >= 0, "dashGap must not be negative");
+  }) : assert(
+         dashLength == null || dashLength > 0,
+         "dashLength must be positive",
+       ),
+       assert(dashGap == null || dashGap >= 0, "dashGap must not be negative");
 
   /// The value of a datum, for [CrosshairSnapTo.snap].
   final double Function(T datum)? valueOf;
   final CrosshairSnapTo snapTo;
-  final Color lineColor;
-  final CrosshairLineStyle lineStyle;
+
+  /// The look of the lines. Each takes the theme's when null.
+  final Color? lineColor;
+  final CrosshairLineStyle? lineStyle;
 
   /// The length of a dash and of the space after it, in logical pixels. Only
   /// used with [CrosshairLineStyle.dashed].
-  final double dashLength;
-  final double dashGap;
+  final double? dashLength;
+  final double? dashGap;
 
   /// A builder for each end of the two lines. The one on the side of the value
   /// axis builds the value label, and the one on the side of the time axis the
@@ -95,7 +102,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       Positioned(
         left: ctx.snap(x),
         top: 0,
-        width: 1,
+        width: ctx.theme.crosshair.lineWidth,
         height: size.height,
         child: _line(ctx),
       ),
@@ -127,7 +134,7 @@ class CrosshairLayer<T> extends ChartLayer<T> {
           left: 0,
           top: ctx.snap(y),
           width: size.width,
-          height: 1,
+          height: ctx.theme.crosshair.lineWidth,
           child: _line(ctx),
         ),
       );
@@ -272,17 +279,21 @@ class CrosshairLayer<T> extends ChartLayer<T> {
       ? null
       : Builder(builder: (context) => builder(context, at.tickMark, at.value));
 
-  Widget _line(InteractiveChartContext ctx) => switch (lineStyle) {
-    CrosshairLineStyle.solid => ColoredBox(color: lineColor),
-    CrosshairLineStyle.dashed => CustomPaint(
-      painter: DashedLinePainter(
-        color: lineColor,
-        dashLength: dashLength,
-        dashGap: dashGap,
-        devicePixelRatio: ctx.devicePixelRatio,
+  Widget _line(InteractiveChartContext ctx) {
+    final theme = ctx.theme.crosshair;
+    final color = lineColor ?? theme.lineColor;
+    return switch (lineStyle ?? theme.lineStyle) {
+      CrosshairLineStyle.solid => ColoredBox(color: color),
+      CrosshairLineStyle.dashed => CustomPaint(
+        painter: DashedLinePainter(
+          color: color,
+          dashLength: dashLength ?? theme.dashLength,
+          dashGap: dashGap ?? theme.dashGap,
+          devicePixelRatio: ctx.devicePixelRatio,
+        ),
       ),
-    ),
-  };
+    };
+  }
 }
 
 /// What a [CrosshairLayer] shows: the slot, its x, and the y and value of the

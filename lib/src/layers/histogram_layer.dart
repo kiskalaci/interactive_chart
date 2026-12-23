@@ -6,6 +6,7 @@ import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme_data.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 import "package:interactive_chart/src/value_axis/block_extents.dart";
 
@@ -23,36 +24,43 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 class HistogramLayer<T> extends ChartLayer<T> {
   const HistogramLayer({
     required this.valueOf,
-    this.color = const Color(0x803B82F6),
+    this.color,
     this.colorOf,
-    this.heightFraction = 0.22,
+    this.isUp,
+    this.heightFraction,
+    this.showStripe,
     this.onTap,
     this.onHover,
-  }) : assert(
-         color != null || colorOf != null,
-         "without a color, the bars need a colorOf",
-       );
+  });
 
   final double Function(T datum) valueOf;
 
-  /// Colour of the stripe along the top of the strip, drawn at 30 % opacity,
-  /// and of every bar when [colorOf] is null. Pass null to leave the stripe
-  /// out; the bars then need a [colorOf].
+  /// Colour of the stripe along the top of the strip, and of every bar when
+  /// neither [colorOf] nor [isUp] is given. Null takes the theme's.
   final Color? color;
 
-  /// The colour of a datum's bar, e.g. `upDownColor` for green and red volume
-  /// bars. Null (the default) paints every bar in [color].
+  /// The colour of a datum's bar. Null (the default) takes [isUp], then
+  /// [color], then the theme's resolver and colour.
   final Color Function(T datum)? colorOf;
+
+  /// Whether a datum went up, to paint its bar in the theme's up or down
+  /// colour, e.g. green and red volume bars.
+  final bool Function(T datum)? isUp;
 
   /// How tall the strip is, as a fraction of the viewport's height. Autoscale
   /// keeps that much free, whether or not there are bars in view, so the other
-  /// series do not jump while panning.
-  final double heightFraction;
+  /// series do not jump while panning. Null takes the theme's.
+  final double? heightFraction;
+
+  /// Whether a line is drawn along the top of the strip. Null takes the
+  /// theme's.
+  final bool? showStripe;
   final void Function(int index)? onTap;
   final void Function(int? index)? onHover;
 
   @override
-  double get reservedBottomFraction => heightFraction;
+  double reservedBottomFractionFor(InteractiveChartThemeData theme) =>
+      heightFraction ?? theme.histogram.heightFraction;
 
   /// The lowest and highest finite value in `[start, end)`.
   ValueRange? _rangeOf({
@@ -91,13 +99,17 @@ class HistogramLayer<T> extends ChartLayer<T> {
       return const SizedBox.shrink();
     }
 
-    final stripHeight = size.height * heightFraction;
+    final theme = ctx.theme.histogram;
+    final stripHeight = size.height * reservedBottomFractionFor(ctx.theme);
     final stripTop = size.height - stripHeight;
-    final barWidth = math.max(1, ctx.slotExtent * 0.7).toDouble();
+    final barWidth = math.max<double>(
+      theme.minBarWidth,
+      ctx.slotExtent * theme.barWidthRatio,
+    );
     final columns = ctx.slotExtent < 1;
 
     final interactive = onTap != null || onHover != null;
-    final color = this.color;
+    final color = this.color ?? theme.color;
 
     return Stack(
       children: [
@@ -129,8 +141,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
                 key: null,
                 painter: BarPainter(
                   bars: content.rects,
-                  // Only read without a colorOf, and then it is not null.
-                  color: color ?? const Color(0x00000000),
+                  color: color,
                   colors: content.colors,
                   devicePixelRatio: ctx.devicePixelRatio,
                 ),
@@ -161,16 +172,37 @@ class HistogramLayer<T> extends ChartLayer<T> {
           ),
         ),
         // A stripe, so the strip reads as its own region.
-        if (color != null)
+        if (showStripe ?? theme.showStripe)
           Positioned(
             left: 0,
             top: ctx.snap(stripTop),
             width: size.width,
-            height: 1,
-            child: ColoredBox(color: color.withValues(alpha: 0.3)),
+            height: theme.stripeWidth,
+            child: ColoredBox(
+              color: color.withValues(alpha: theme.stripeOpacity),
+            ),
           ),
       ],
     );
+  }
+
+  /// The colour of each bar, or null when they all have the same one.
+  Color Function(T datum, double value)? _barColor(
+    InteractiveChartContext ctx,
+  ) {
+    final theme = ctx.theme.histogram;
+    final colorOf = this.colorOf;
+    if (colorOf != null) {
+      return (datum, _) => colorOf(datum);
+    }
+    final isUp = this.isUp;
+    if (isUp != null) {
+      return (datum, _) => isUp(datum) ? theme.upColor : theme.downColor;
+    }
+    final resolver = theme.colorResolver;
+    return color != null || resolver == null
+        ? null
+        : (_, value) => resolver(value);
   }
 
   /// The bars of `[start, end)`, in viewport coordinates at the current
@@ -192,7 +224,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final rects = <Rect>[];
     final indices = <int>[];
     final lastIndices = <int>[];
-    final colorOf = this.colorOf;
+    final colorOf = _barColor(ctx);
     final colors = colorOf == null ? null : <Color>[];
     int? column;
     var tallest = 0.0;
@@ -211,7 +243,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
       indices.add(first);
       lastIndices.add(last);
       if (colorOf != null) {
-        colors?.add(colorOf(data[colorIndex]));
+        colors?.add(colorOf(data[colorIndex], v));
       }
     }
 

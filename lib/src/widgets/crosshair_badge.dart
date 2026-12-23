@@ -1,24 +1,25 @@
 import "package:flutter/widgets.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme.dart";
 
 /// A label of a crosshair: [text] in a box, for the slot builders of a
 /// `CrosshairLayer` to return.
 class CrosshairBadge extends StatelessWidget {
   const CrosshairBadge({
     required this.text,
-    this.style = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
-    this.background = const Color(0xFF111111),
-    this.borderRadius = BorderRadius.zero,
-    this.padding = defaultPadding,
+    this.style,
+    this.background,
+    this.borderRadius,
+    this.padding,
     super.key,
   });
 
-  static const defaultPadding = EdgeInsets.all(4);
-
   final String text;
-  final TextStyle style;
-  final Color background;
-  final BorderRadius borderRadius;
-  final EdgeInsets padding;
+
+  /// The look of the box. Each takes the theme's when null.
+  final TextStyle? style;
+  final Color? background;
+  final BorderRadius? borderRadius;
+  final EdgeInsets? padding;
 
   /// A time at the full precision of the datum (R-TIME-16). Daily or coarser
   /// bars, which sit on midnight, show the date; anything with a time of day
@@ -34,16 +35,22 @@ class CrosshairBadge extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(color: background, borderRadius: borderRadius),
-    child: Padding(
-      padding: padding,
-      // Hugs the text, and centres it when stretched across an axis.
-      child: Center(
-        widthFactor: 1,
-        heightFactor: 1,
-        child: Text(text, style: style, maxLines: 1),
+  Widget build(BuildContext context) {
+    final theme = InteractiveChartTheme.of(context).crosshair;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: background ?? theme.labelColor,
+        borderRadius: borderRadius ?? theme.labelBorderRadius,
       ),
-    ),
-  );
+      child: Padding(
+        padding: padding ?? theme.labelPadding,
+        // Hugs the text, and centres it when stretched across an axis.
+        child: Center(
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Text(text, style: style ?? theme.labelTextStyle, maxLines: 1),
+        ),
+      ),
+    );
+  }
 }

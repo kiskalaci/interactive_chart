@@ -30,14 +30,15 @@ class EventLayer<T> extends ChartLayer<T> {
   const EventLayer({
     required this.events,
     required this.timeOf,
-    this.bottomInsetFraction = 0,
-    this.iconSize = 14,
-    this.iconColor = const Color(0xFFFFFFFF),
+    this.bottomInsetFraction,
+    this.iconSize,
+    this.iconColor,
     this.overlay = const EventOverlayConfig(),
     this.overlayBuilder,
     this.onEventTap,
   }) : assert(
-         bottomInsetFraction >= 0 && bottomInsetFraction < 1,
+         bottomInsetFraction == null ||
+             bottomInsetFraction >= 0 && bottomInsetFraction < 1,
          "bottomInsetFraction must be in [0, 1)",
        );
 
@@ -54,14 +55,15 @@ class EventLayer<T> extends ChartLayer<T> {
   final DateTime Function(T datum) timeOf;
 
   /// How far above the bottom of the viewport the lowest icon rests, as a
-  /// fraction of the viewport height.
-  final double bottomInsetFraction;
+  /// fraction of the viewport height. Null takes the theme's, as do
+  /// [iconSize] and [iconColor].
+  final double? bottomInsetFraction;
 
   /// Size of the glyph inside the marker. The marker is a little larger.
-  final double iconSize;
+  final double? iconSize;
 
   /// Colour of the glyph.
-  final Color iconColor;
+  final Color? iconColor;
 
   /// Look of the default details card.
   final EventOverlayConfig overlay;
@@ -144,9 +146,13 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
     final ctx = widget.ctx;
     final size = widget.size;
 
-    final markerSize = layer.iconSize + 8;
-    const gap = 2.0;
-    final baseline = size.height * (1 - layer.bottomInsetFraction);
+    final theme = ctx.theme.event;
+    final iconSize = layer.iconSize ?? theme.iconSize;
+    final markerSize = iconSize + 2 * theme.markerPadding;
+    final gap = theme.markerSpacing;
+    final baseline =
+        size.height *
+        (1 - (layer.bottomInsetFraction ?? theme.bottomInsetFraction));
 
     // Events by slot, in the order given, so same-day events stack stably.
     final bySlot = <int, List<ChartEvent>>{};
@@ -193,13 +199,13 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
               child: Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: event.color,
+                  color: event.color ?? theme.markerColor,
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   event.icon,
-                  size: layer.iconSize,
-                  color: layer.iconColor,
+                  size: iconSize,
+                  color: layer.iconColor ?? theme.iconColor,
                   semanticLabel: event.title,
                 ),
               ),
@@ -228,12 +234,26 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
 
   Widget _buildOverlay(BuildContext context, ChartEvent event) {
     final layer = widget.layer;
+    // What the layer's config sets wins over the theme.
     final config = layer.overlay;
+    final theme = widget.ctx.theme.event.copyWith(
+      backgroundColor: config.backgroundColor,
+      barrierColor: config.barrierColor,
+      dismissOnBarrierTap: config.dismissOnBarrierTap,
+      borderRadius: config.borderRadius,
+      padding: config.padding,
+      maxWidth: config.maxWidth,
+      boxShadow: config.boxShadow,
+      titleStyle: config.titleStyle,
+      descriptionStyle: config.descriptionStyle,
+      closeButton: config.closeButton,
+    );
+    final builder = layer.overlayBuilder ?? theme.cardBuilder;
     final card =
-        layer.overlayBuilder?.call(context, event, _close) ??
+        builder?.call(context, event, _close) ??
         EventCard(
           event: event,
-          config: config,
+          theme: theme,
           onClose: _close,
           closeButtonKey: EventLayer.closeButtonKey,
         );
@@ -242,8 +262,8 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: config.dismissOnBarrierTap ? _close : null,
-            child: ColoredBox(color: config.barrierColor),
+            onTap: theme.dismissOnBarrierTap ? _close : null,
+            child: ColoredBox(color: theme.barrierColor),
           ),
         ),
         Center(

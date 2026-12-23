@@ -27,5 +27,11 @@ export "package:interactive_chart/src/layers/ohlc_layer.dart";
 export "package:interactive_chart/src/layers/price_tag_layer.dart";
 export "package:interactive_chart/src/painting/up_down_color.dart"
     show upDownColor;
+export "package:interactive_chart/src/theme/chart_axis_theme.dart";
+export "package:interactive_chart/src/theme/chart_event_theme.dart";
+export "package:interactive_chart/src/theme/chart_marker_theme.dart";
+export "package:interactive_chart/src/theme/chart_series_theme.dart";
+export "package:interactive_chart/src/theme/interactive_chart_theme.dart";
+export "package:interactive_chart/src/theme/interactive_chart_theme_data.dart";
 export "package:interactive_chart/src/widgets/crosshair_badge.dart";
 export "package:interactive_chart/src/widgets/pulsing_dot.dart";

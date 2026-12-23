@@ -127,8 +127,8 @@ void main() {
             if (_measured(
                   text,
                   mark.weight >= TickMarkWeight.month
-                      ? config.emphasizedTextStyle
-                      : config.textStyle,
+                      ? const ChartTimeAxisTheme().emphasizedTextStyle
+                      : const ChartTimeAxisTheme().textStyle,
                   TextScaler.noScaling,
                 ).width
                 case final w)

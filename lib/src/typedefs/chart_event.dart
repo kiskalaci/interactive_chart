@@ -12,7 +12,7 @@ class ChartEvent extends Equatable {
     required this.title,
     required this.description,
     required this.icon,
-    this.color = const Color(0xFF3B82F6),
+    this.color,
   });
 
   /// The day the event happened on.
@@ -27,8 +27,8 @@ class ChartEvent extends Equatable {
   /// The glyph drawn in the marker.
   final IconData icon;
 
-  /// Background of the marker.
-  final Color color;
+  /// Background of the marker. Null takes the theme's.
+  final Color? color;
 
   /// A copy with the given fields replaced.
   ChartEvent copyWith({

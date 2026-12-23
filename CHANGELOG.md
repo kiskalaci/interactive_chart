@@ -1,5 +1,12 @@
 ## Unreleased
 
+* Theming: `InteractiveChartThemeData` holds the colours, text styles, sizes, spacings and formatters of the chart and its layers, with `light()` and `dark()` defaults. Set it with an `InteractiveChartTheme` widget. What a layer or axis config is given wins over it. Custom layers read it from `ctx.theme`.
+* **Breaking:** without a theme, the chart now takes a dark look when the platform is dark. The light look is unchanged.
+* **Breaking:** the look properties of the layers, `TimeAxisConfig`, `ValueAxisConfig`, `EventOverlayConfig`, `CrosshairBadge`, `PulsingDot` and `ChartEvent.color` are nullable, null meaning "from the theme".
+* **Breaking:** `HistogramLayer.color: null` no longer leaves out the stripe; use `showStripe: false`. New `HistogramLayer.isUp` picks the theme's up and down colours.
+* **Breaking:** `LineLayer.pointHitSize` and `CrosshairBadge.defaultPadding` are removed; use `line.pointHitSize` and `crosshair.labelPadding` of the theme.
+* New `ChartLayer.reservedBottomFractionFor(theme)`.
+* The package no longer depends on `material_ui`.
 * **Breaking:** `CrosshairLayer` draws only its lines unless given label builders. `timeOf`, `timeFormatter`, `labelStyle` and `labelBackground` are removed.
 * `CrosshairLayer`: `snapTo` (`snap` or `free`), dashed lines (`lineStyle`, `dashLength`, `dashGap`) and four slot builders (`leftBuilder`, `rightBuilder`, `topBuilder`, `bottomBuilder`) that get the highlighted `TickMark` and value. The ones on the sides of the axes draw on them. `CrosshairBadge` is a ready-made label, with `CrosshairBadge.formatTime` for times, and `truncateToDecimals` is exported. A still mouse now follows the slots under it on pan and zoom.
 * New `ChartLayer.buildTimeAxisOverlay` and `dependsOnPointer`, and `ValueAxisConfig.minWidth`.
