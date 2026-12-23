@@ -19,7 +19,8 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 /// on either side draws nothing. With [onPointTap] or [onPointHover], one hit
 /// region over the
 /// layer reports the point under the pointer: each point answers to a
-/// [pointHitSize] square around it. Like `CandleLayer`, the line is computed
+/// square around it (the theme's
+/// `line.pointHitSize`). Like `CandleLayer`, the line is computed
 /// for a margin beyond the view, so a pan within it moves the painted line
 /// instead of painting it again. Zoomed out past a pixel per slot, each pixel
 /// column keeps only its first, lowest, highest and last point.
@@ -34,11 +35,11 @@ import "package:interactive_chart/src/value_axis/block_extents.dart";
 class LineLayer<T> extends ChartLayer<T> {
   const LineLayer({
     required this.valueOf,
-    this.color = const Color(0xFF3B82F6),
-    this.strokeWidth = 1.5,
+    this.color,
+    this.strokeWidth,
     this.fill = false,
-    this.fillTopOpacity = 0.4,
-    this.fillBottomOpacity = 0,
+    this.fillTopOpacity,
+    this.fillBottomOpacity,
     this.contributesToExtent = true,
     this.onPointTap,
     this.onPointHover,
@@ -52,23 +53,20 @@ class LineLayer<T> extends ChartLayer<T> {
   /// Key of the stroke while there is a point to draw.
   static const strokeKey = ValueKey("interactive_chart.lineStroke");
 
-  /// Side of the square around each point that [onPointTap] and
-  /// [onPointHover] answer to. Where neighbouring squares overlap, the later
-  /// point wins.
-  static const pointHitSize = 12.0;
-
   final double Function(T datum) valueOf;
-  final Color color;
-  final double strokeWidth;
+
+  /// Null takes the theme's, as do [strokeWidth] and the fill opacities.
+  final Color? color;
+  final double? strokeWidth;
   final bool fill;
 
   /// Opacity of the fill at the highest point of the line in view, 0 to 1.
   /// Only used when [fill] is true.
-  final double fillTopOpacity;
+  final double? fillTopOpacity;
 
   /// Opacity of the fill at its bottom edge, 0 to 1. Transparent
-  /// by default. Only used when [fill] is true.
-  final double fillBottomOpacity;
+  /// in the default theme. Only used when [fill] is true.
+  final double? fillBottomOpacity;
   final bool contributesToExtent;
 
   /// Fires when the point at `index` is tapped.
@@ -127,6 +125,11 @@ class LineLayer<T> extends ChartLayer<T> {
         ? size.height * (1 - ctx.reservedBottomFraction)
         : size.height;
     final marker = _latestPointMarker(ctx, data);
+    final theme = ctx.theme.line;
+    final color = this.color ?? theme.color;
+    // A tap or hover answers to a square this wide around each point. Where
+    // neighbouring squares overlap, the later point wins.
+    final pointHitSize = theme.pointHitSize;
 
     final line = BufferedLayer<_Line>(
       ctx: ctx,
@@ -164,8 +167,8 @@ class LineLayer<T> extends ChartLayer<T> {
               top: fillTop,
               bottom: fillBottom,
               color: color,
-              topOpacity: fillTopOpacity,
-              bottomOpacity: fillBottomOpacity,
+              topOpacity: fillTopOpacity ?? theme.fillTopOpacity,
+              bottomOpacity: fillBottomOpacity ?? theme.fillBottomOpacity,
             ),
           ),
         if (content.runs.isNotEmpty)
@@ -174,7 +177,7 @@ class LineLayer<T> extends ChartLayer<T> {
             painter: LinePainter(
               runs: content.runs,
               color: color,
-              strokeWidth: strokeWidth,
+              strokeWidth: strokeWidth ?? theme.strokeWidth,
             ),
           ),
       ],
@@ -252,8 +255,8 @@ class LineLayer<T> extends ChartLayer<T> {
         targets.add(
           Rect.fromCenter(
             center: point,
-            width: pointHitSize,
-            height: pointHitSize,
+            width: ctx.theme.line.pointHitSize,
+            height: ctx.theme.line.pointHitSize,
           ),
         );
         targetIndices.add(i);
@@ -305,8 +308,8 @@ class LineLayer<T> extends ChartLayer<T> {
           targets.add(
             Rect.fromCenter(
               center: point,
-              width: pointHitSize,
-              height: pointHitSize,
+              width: ctx.theme.line.pointHitSize,
+              height: ctx.theme.line.pointHitSize,
             ),
           );
           targetIndices.add(i);

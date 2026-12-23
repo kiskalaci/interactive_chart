@@ -23,29 +23,38 @@ import "package:interactive_chart/src/value_axis/value_ticks.dart";
 class PriceTagLayer<T> extends ChartLayer<T> {
   const PriceTagLayer({
     required this.valueOf,
-    this.precision = 2,
-    this.lineColor = const Color(0xFF111111),
-    this.tagColor = const Color(0xFF111111),
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFFFFFFFF)),
-  }) : assert(precision >= 0, "precision must not be negative");
+    this.precision,
+    this.lineColor,
+    this.tagColor,
+    this.textStyle,
+  }) : assert(
+         precision == null || precision >= 0,
+         "precision must not be negative",
+       );
 
   /// The value of a datum that the tag follows, e.g. a candle's close.
   final double Function(T datum) valueOf;
 
   /// How many digits to show after the decimal separator. Extra digits are
-  /// cropped, never rounded, and missing ones are padded with zeros.
-  final int precision;
+  /// cropped, never rounded, and missing ones are padded with zeros. Null
+  /// takes the theme's, as do the colours and the style below.
+  final int? precision;
 
   /// Colour of the horizontal line.
-  final Color lineColor;
+  final Color? lineColor;
 
   /// Background of the tag.
-  final Color tagColor;
+  final Color? tagColor;
 
   /// Style of the tag text.
-  final TextStyle textStyle;
+  final TextStyle? textStyle;
 
-  static const _tagPadding = EdgeInsets.symmetric(horizontal: 4, vertical: 3);
+  String _textOf(InteractiveChartContext ctx, double value) {
+    final theme = ctx.theme.priceTag;
+    final digits = precision ?? theme.precision;
+    return theme.formatter?.call(value, digits) ??
+        truncateToDecimals(value, digits);
+  }
 
   double? _latestValue(List<T> data) {
     for (var i = data.length - 1; i >= 0; i--) {
@@ -78,8 +87,8 @@ class PriceTagLayer<T> extends ChartLayer<T> {
             left: 0,
             top: ctx.snap(y),
             width: size.width,
-            height: 1,
-            child: ColoredBox(color: lineColor),
+            height: ctx.theme.priceTag.lineWidth,
+            child: ColoredBox(color: lineColor ?? ctx.theme.priceTag.lineColor),
           ),
         ],
       ),
@@ -96,16 +105,25 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     if (value == null) {
       return null;
     }
+    final theme = ctx.theme.priceTag;
+    final background = tagColor ?? theme.tagColor;
     return IgnorePointer(
       child: CustomSingleChildLayout(
         delegate: ValueTagLayoutDelegate(centerY: ctx.snap(ctx.yOf(value))),
         child: Container(
-          padding: _tagPadding,
-          color: tagColor,
+          padding: theme.padding,
+          // A plain colour unless the corners need a decoration.
+          color: theme.borderRadius == BorderRadius.zero ? background : null,
+          decoration: theme.borderRadius == BorderRadius.zero
+              ? null
+              : BoxDecoration(
+                  color: background,
+                  borderRadius: theme.borderRadius,
+                ),
           alignment: Alignment.center,
           child: Text(
-            truncateToDecimals(value, precision),
-            style: textStyle,
+            _textOf(ctx, value),
+            style: textStyle ?? theme.textStyle,
             maxLines: 1,
           ),
         ),
@@ -125,11 +143,11 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     }
     final width = LabelSizes.instance
         .of(
-          text: truncateToDecimals(value, precision),
-          style: textStyle,
+          text: _textOf(ctx, value),
+          style: textStyle ?? ctx.theme.priceTag.textStyle,
           textScaler: textScaler,
         )
         .width;
-    return width + _tagPadding.horizontal;
+    return width + ctx.theme.priceTag.padding.horizontal;
   }
 }

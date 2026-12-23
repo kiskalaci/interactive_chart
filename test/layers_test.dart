@@ -768,30 +768,23 @@ void main() {
         of: _chartFinder,
         matching: find.byType(ColoredBox),
       );
-      Future<void> pump(Color? color) => _pump(
+      Future<void> pump({required bool showStripe}) => _pump(
         tester,
         () => [
           HistogramLayer<int>(
             valueOf: (i) => 5,
-            color: color,
+            showStripe: showStripe,
             colorOf: (_) => _up,
           ),
         ],
         count: 4,
       );
-      await pump(_histColor);
+      await pump(showStripe: true);
       expect(stripes, findsOneWidget);
       await tester.pumpWidget(const SizedBox());
-      await pump(null);
+      await pump(showStripe: false);
       expect(stripes, findsNothing);
       expect(paintedBarColors(tester), [_up, _up, _up, _up]);
-    });
-
-    test("TC-HIST-05b the bars need a color or a colorOf", () {
-      expect(
-        () => HistogramLayer<int>(valueOf: (i) => 5, color: null),
-        throwsAssertionError,
-      );
     });
 
     testWidgets("TC-HIST-04b a new resolver repaints the bars", (tester) async {

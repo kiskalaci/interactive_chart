@@ -7,24 +7,25 @@ class ValueAxisConfig extends Equatable {
   const ValueAxisConfig({
     this.placement = ValueAxisPlacement.right,
     this.formatter,
-    this.minWidth = 0,
-    this.textStyle = const TextStyle(fontSize: 11, color: Color(0xFF757575)),
+    this.minWidth,
+    this.textStyle,
   });
 
   /// Which side of the chart the value axis sits on.
   final ValueAxisPlacement placement;
 
   /// Builds the label text for a tick at the given value. When null, values
-  /// are printed with as many decimals as it takes to tell adjacent ticks
-  /// apart.
+  /// are formatted by the theme, or else printed with as many decimals as it
+  /// takes to tell adjacent ticks apart.
   final String Function(double value)? formatter;
 
   /// The least width of the axis. It grows to fit its labels by itself; widen
   /// it for a custom widget on it, which cannot be measured in advance.
-  final double minWidth;
+  /// Null takes the theme's.
+  final double? minWidth;
 
-  /// Style for the tick labels.
-  final TextStyle textStyle;
+  /// Style for the tick labels. Null takes the theme's.
+  final TextStyle? textStyle;
 
   /// A copy with the given fields replaced. A null argument keeps the current
   /// value, so [formatter] cannot be reset to the default through this.

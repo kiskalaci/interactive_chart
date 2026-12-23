@@ -22,27 +22,34 @@ class ValueAxisView extends StatelessWidget {
       final height = constraints.maxHeight;
       final labels = <Widget>[];
       final decimals = valueDecimals(ctx.valueTicks);
+      final padding = ctx.theme.valueAxis.labelPadding;
+      final style = config.textStyle ?? ctx.theme.valueAxis.textStyle;
       for (final v in ctx.valueTicks) {
         final y = ctx.yOf(v);
         if (y < -8 || y > height + 8) {
           continue;
         }
-        final text = config.format(v, decimals: decimals);
+        final text = _format(
+          ctx: ctx,
+          config: config,
+          value: v,
+          decimals: decimals,
+        );
         final label = _labelSize(
           text: text,
-          style: config.textStyle,
+          style: style,
           textScaler: MediaQuery.textScalerOf(context),
           maxWidth: width,
         );
         final dx = config.placement == ValueAxisPlacement.right
-            ? 4.0
-            : width - label.width - 4.0;
+            ? padding
+            : width - label.width - padding;
         labels.add(
           // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
           Positioned(
             left: dx,
             top: y - label.height / 2,
-            child: Text(text, style: config.textStyle, softWrap: false),
+            child: Text(text, style: style, softWrap: false),
           ),
         );
       }
@@ -63,8 +70,8 @@ double measureValueAxisWidth(
   for (final v in ctx.valueTicks) {
     final width = LabelSizes.instance
         .of(
-          text: config.format(v, decimals: decimals),
-          style: config.textStyle,
+          text: _format(ctx: ctx, config: config, value: v, decimals: decimals),
+          style: config.textStyle ?? ctx.theme.valueAxis.textStyle,
           textScaler: textScaler,
         )
         .width;
@@ -72,7 +79,20 @@ double measureValueAxisWidth(
       maxWidth = width;
     }
   }
-  return maxWidth + 8;
+  return maxWidth + 2 * ctx.theme.valueAxis.labelPadding;
+}
+
+/// The text of a tick: the config's formatter, the theme's, or the value.
+String _format({
+  required InteractiveChartContext ctx,
+  required ValueAxisConfig config,
+  required double value,
+  required int decimals,
+}) {
+  final themed = ctx.theme.valueAxis.formatter;
+  return config.formatter == null && themed != null
+      ? themed(value, decimals)
+      : config.format(value, decimals: decimals);
 }
 
 /// The size of a label laid out at most [maxWidth] wide: the cached one-line

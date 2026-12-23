@@ -19,6 +19,8 @@ class TimeAxisView extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
+      final theme = ctx.theme.timeAxis;
+      final formatter = config.formatter ?? theme.formatter;
       final textScaler = MediaQuery.textScalerOf(context);
       final marks = ctx.timeTicks;
       final visible =
@@ -34,9 +36,11 @@ class TimeAxisView extends StatelessWidget {
           break;
         }
         final style = mark.weight >= TickMarkWeight.month
-            ? config.emphasizedTextStyle
-            : config.textStyle;
-        final text = config.format(mark.time, mark.weight);
+            ? config.emphasizedTextStyle ?? theme.emphasizedTextStyle
+            : config.textStyle ?? theme.textStyle;
+        final text =
+            formatter?.call(mark.time, mark.weight) ??
+            defaultTimeLabel(mark.time, mark.weight);
         final labelWidth = LabelSizes.instance
             .of(text: text, style: style, textScaler: textScaler)
             .width;
@@ -63,15 +67,15 @@ class TimeAxisView extends StatelessWidget {
             // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
             Positioned(
               left: v.left,
-              top: 4,
+              top: theme.labelTopPadding,
               child: Text(v.text, style: v.style, softWrap: false),
             ),
           );
           continue;
         }
-        // Bold is wider than what the survivors were measured with, so
+        // The heavier weight is wider than what the survivors were measured with, so
         // re-centre it on its slot rather than letting it lean right.
-        final style = v.style.copyWith(fontWeight: FontWeight.bold);
+        final style = v.style.copyWith(fontWeight: theme.heaviestFontWeight);
         final boldWidth = LabelSizes.instance
             .of(text: v.text, style: style, textScaler: textScaler)
             .width;
@@ -82,7 +86,7 @@ class TimeAxisView extends StatelessWidget {
               0,
               math.max(0, width - boldWidth),
             ),
-            top: 4,
+            top: theme.labelTopPadding,
             child: Text(v.text, style: style, softWrap: false),
           ),
         );

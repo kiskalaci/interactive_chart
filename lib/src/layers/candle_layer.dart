@@ -4,7 +4,6 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layers/ohlc_series_layer.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
-import "package:interactive_chart/src/painting/up_down_color.dart";
 
 /// R-LAYER-4: body from open/close, wick from low/high, up/down colours,
 /// configurable body-to-slot width ratio and minimum body width, and
@@ -25,14 +24,15 @@ class CandleLayer<T> extends OhlcSeriesLayer<T, CandleShape> {
     required super.closeOf,
     this.colorOf,
     this.colorOfStem,
-    this.bodyWidthRatio = 0.7,
-    this.minBodyWidth = 1,
+    this.bodyWidthRatio,
+    this.minBodyWidth,
     super.onTap,
     super.onHover,
   });
 
-  /// The colour of a datum's candle body. Null (the default) is green when
-  /// it closed at or above its open and red otherwise.
+  /// The colour of a datum's candle body. Null (the default) takes the
+  /// theme's resolver, or its up colour for a datum that closed at or above its
+  /// open and its down colour otherwise.
   ///
   /// Zoomed out past a pixel per slot, where one candle stands for several,
   /// it is asked for the last of them. The default colours such a candle by
@@ -40,23 +40,36 @@ class CandleLayer<T> extends OhlcSeriesLayer<T, CandleShape> {
   final Color Function(T datum)? colorOf;
 
   /// The colour of a datum's stem: the wick, the thin line from its low to its
-  /// high. Null (the default) is grey.
+  /// high. Null (the default) takes the theme's.
   ///
   /// Like [colorOf], it is asked for the last datum of a candle that stands
   /// for several.
   final Color Function(T datum)? colorOfStem;
 
-  final double bodyWidthRatio;
-  final double minBodyWidth;
+  /// Null takes the theme's.
+  final double? bodyWidthRatio;
+
+  /// Null takes the theme's.
+  final double? minBodyWidth;
 
   @override
   CandleShape shapeFor({
     required InteractiveChartContext ctx,
     required OhlcItem<T> item,
   }) {
+    final theme = ctx.theme.candle;
     final bodyWidth = ctx.slotExtent < 2
         ? 1.0
-        : math.max<double>(minBodyWidth, ctx.slotExtent * bodyWidthRatio);
+        : math.max<double>(
+            minBodyWidth ?? theme.minBodyWidth,
+            ctx.slotExtent * (bodyWidthRatio ?? theme.bodyWidthRatio),
+          );
+    final values = (
+      open: item.open,
+      high: item.high,
+      low: item.low,
+      close: item.close,
+    );
     final yHigh = ctx.yOf(item.high);
     final yOpen = ctx.yOf(item.open);
     final yClose = ctx.yOf(item.close);
@@ -65,12 +78,16 @@ class CandleLayer<T> extends OhlcSeriesLayer<T, CandleShape> {
       lastIndex: item.lastIndex,
       color:
           colorOf?.call(item.datum) ??
-          (item.close >= item.open ? defaultUpColor : defaultDownColor),
-      stemColor: colorOfStem?.call(item.datum) ?? defaultStemColor,
+          theme.colorResolver?.call(values) ??
+          (item.close >= item.open ? theme.upColor : theme.downColor),
+      stemColor:
+          colorOfStem?.call(item.datum) ??
+          theme.stemColorResolver?.call(values) ??
+          theme.stemColor,
       wick: Rect.fromLTWH(
-        item.x - 0.5,
+        item.x - theme.wickWidth / 2,
         yHigh,
-        1,
+        theme.wickWidth,
         math.max(0, ctx.yOf(item.low) - yHigh),
       ),
       body: Rect.fromLTWH(

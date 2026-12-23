@@ -4,7 +4,6 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layers/ohlc_series_layer.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
-import "package:interactive_chart/src/painting/up_down_color.dart";
 
 /// OHLC bars: a thin stem from low to high, with a tick to the left at the
 /// open and one to the right at the close. The whole bar has one colour
@@ -27,21 +26,21 @@ class OhlcLayer<T> extends OhlcSeriesLayer<T, OhlcShape> {
     required super.lowOf,
     required super.closeOf,
     this.colorOfStem,
-    this.barWidthRatio = 0.7,
+    this.barWidthRatio,
     super.onTap,
     super.onHover,
   });
 
   /// The colour of a datum's bar, the stem and both ticks. Null (the default)
-  /// is grey.
+  /// takes the theme's.
   ///
   /// Zoomed out past a pixel per slot, where one bar stands for several, it is
   /// asked for the last of them.
   final Color Function(T datum)? colorOfStem;
 
   /// How wide a bar is, from the end of one tick to the end of the other, as a
-  /// fraction of its slot.
-  final double barWidthRatio;
+  /// fraction of its slot. Null takes the theme's.
+  final double? barWidthRatio;
 
   @override
   OhlcShape shapeFor({
@@ -49,21 +48,34 @@ class OhlcLayer<T> extends OhlcSeriesLayer<T, OhlcShape> {
     required OhlcItem<T> item,
   }) {
     final yHigh = ctx.yOf(item.high);
+    final theme = ctx.theme.ohlc;
+    final values = (
+      open: item.open,
+      high: item.high,
+      low: item.low,
+      close: item.close,
+    );
     return OhlcShape(
       index: item.index,
       lastIndex: item.lastIndex,
-      color: colorOfStem?.call(item.datum) ?? defaultStemColor,
+      color:
+          colorOfStem?.call(item.datum) ??
+          theme.colorResolver?.call(values) ??
+          theme.color,
       wick: Rect.fromLTWH(
-        item.x - 0.5,
+        item.x - theme.lineWidth / 2,
         yHigh,
-        1,
+        theme.lineWidth,
         math.max(0, ctx.yOf(item.low) - yHigh),
       ),
       openY: ctx.yOf(item.open),
       closeY: ctx.yOf(item.close),
       width: ctx.slotExtent < 2
-          ? 1
-          : math.max(1, ctx.slotExtent * barWidthRatio),
+          ? theme.lineWidth
+          : math.max(
+              theme.lineWidth,
+              ctx.slotExtent * (barWidthRatio ?? theme.barWidthRatio),
+            ),
     );
   }
 

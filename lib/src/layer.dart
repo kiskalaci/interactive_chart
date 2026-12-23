@@ -1,5 +1,6 @@
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/theme/interactive_chart_theme_data.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
 
 /// A visual element built into the viewport (§8), as a real widget tree
@@ -31,6 +32,11 @@ abstract class ChartLayer<T> {
   /// Defaults to 0. A value of 1 or more leaves no room for the other layers
   /// and is ignored too.
   double get reservedBottomFraction => 0;
+
+  /// [reservedBottomFraction] for a chart that looks like [theme]. Override
+  /// this instead when the strip's height comes from the theme.
+  double reservedBottomFractionFor(InteractiveChartThemeData theme) =>
+      reservedBottomFraction;
 
   Widget build({
     required Size size,

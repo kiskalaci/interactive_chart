@@ -2,27 +2,35 @@ import "package:flutter/widgets.dart";
 
 /// A small cross drawn with paths, so the card needs no icon font.
 class CloseGlyph extends StatelessWidget {
-  const CloseGlyph({required this.color, super.key});
+  const CloseGlyph({
+    required this.color,
+    required this.size,
+    required this.strokeWidth,
+    super.key,
+  });
 
-  final Color? color;
+  final Color color;
+  final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) => CustomPaint(
-    size: const Size.square(14),
-    painter: _CloseGlyphPainter(color ?? const Color(0xFF111111)),
+    size: Size.square(size),
+    painter: _CloseGlyphPainter(color, strokeWidth),
   );
 }
 
 class _CloseGlyphPainter extends CustomPainter {
-  const _CloseGlyphPainter(this.color);
+  const _CloseGlyphPainter(this.color, this.strokeWidth);
 
   final Color color;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
     final stroke = Paint()
       ..color = color
-      ..strokeWidth = 1.6
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
     canvas
       ..drawLine(Offset.zero, Offset(size.width, size.height), stroke)
@@ -30,5 +38,6 @@ class _CloseGlyphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CloseGlyphPainter old) => old.color != color;
+  bool shouldRepaint(_CloseGlyphPainter old) =>
+      old.color != color || old.strokeWidth != strokeWidth;
 }
