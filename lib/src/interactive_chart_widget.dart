@@ -1,7 +1,6 @@
 import "dart:async";
 import "dart:math" as math;
 
-import "package:flutter/foundation.dart";
 import "package:flutter/gestures.dart";
 import "package:flutter/physics.dart";
 import "package:flutter/scheduler.dart";
@@ -16,11 +15,10 @@ import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/controller.dart";
 import "package:interactive_chart/src/layer.dart";
-import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
-import "package:interactive_chart/src/time_axis/time_ticks.dart";
+import "package:interactive_chart/src/time_axis/slot_times.dart";
+import "package:interactive_chart/src/time_axis/time_tick_cache.dart";
 import "package:interactive_chart/src/value_axis/value_ticks.dart";
-import "package:interactive_chart/src/typedefs/value_range.dart";
-import "package:interactive_chart/src/value_axis/block_extents.dart";
+import "package:interactive_chart/src/value_axis/autoscaler.dart";
 import "package:interactive_chart/src/web/scroll_guard.dart";
 export "package:interactive_chart/src/time_axis/time_axis.dart";
 export "package:interactive_chart/src/time_axis/time_axis_config.dart";
@@ -135,74 +133,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   double get _timeAxisHeight =>
       _timeAxisBaseHeight * math.max(1.0, _textScaler.scale(1));
 
-  int? _lastAutoscaleStart;
-  int? _lastAutoscaleEnd;
-  int _lastDataLength = -1;
+  // Kept here rather than made in build: what they remember from frame to
+  // frame is what keeps a pan or zoom cheap.
+  final _autoscaler = Autoscaler<T>();
+  final _timeTicks = TimeTickCache<T>();
 
-  /// Set whenever the parent rebuilds this widget (new data, in-place edits
-  /// or different layers), so autoscale re-reads the visible values even if
-  /// the visible range and the data length are unchanged (R-SCALE-10).
-  bool _autoscaleDirty = true;
-
-  /// Whether autoscale was on at the last check. Switching it back on after
-  /// a manual extent must recompute even though the range and data are
-  /// unchanged.
-  bool _wasAutoscaling = true;
-
-  // The tick marks are cached on two levels (see [_maybeRebuildTimeTicks]):
-  // the marks themselves are selected again only when one of these three
-  // values changes, and the time-tick source they are selected from (below)
-  // only when the data or the projected count changes.
-
-  /// The zoom bucket (see [_quantizeSlotExtent]) the marks were selected for.
-  double? _lastTickSlotExtentBucket;
-
-  /// The data length the marks were selected for.
-  int _lastTickSlotCount = -1;
-
-  /// The projected-slot count the marks were selected for.
-  int _lastTickProjectedCount = -1;
-
-  // What the marks are selected from, the "time-tick source". It depends on
-  // the data and the projected count, not on the zoom, so a zoom step selects
-  // marks again from it instead of mapping the whole series through `timeOf`
-  // and weighing it each time. [_refreshTickSource] keeps it current, and
-  // reuses as much of it as the new data allows.
-
-  /// `timeOf` of every datum, in order. Owned by the chart and extended in
-  /// place when bars are appended, so it is never shared with the caller.
-  List<DateTime>? _tickReal;
-
-  /// The weight of every slot of [_tickReal], kept in step with it.
-  late List<TickMarkWeight> _tickRealWeights;
-
-  /// [_tickReal] followed by the projected times (R-TIME-9/24): everything a
-  /// mark can sit on. A new list on every refresh, because the projected
-  /// part changes with the last real time.
-  List<DateTime> _tickTimes = const [];
-
-  /// The weights of all of [_tickTimes], grouped for selection.
-  TickCandidates? _tickCandidates;
-
-  /// How many of [_tickTimes] are real data, as opposed to projected.
-  int _tickRealCount = 0;
-
-  /// The data list the source was built from. An identical list of the same
-  /// length is taken to hold the same times; see [_refreshTickSource].
-  List<T>? _tickSource;
-
-  /// The projected-slot count the source was built with.
-  int _tickSourceProjected = -1;
-
-  /// The marks already selected from the current source, by the slot gap they
-  /// were selected for ([tickIndexGap]). Several zoom buckets share a gap, and
-  /// a pinch passes the same ones on its way back, so most zoom steps find
-  /// their marks here. Oldest first, at most [_maxCachedTickSelections].
-  final _tickMarksByGap = <int, List<TickMark>>{};
-
-  /// Enough for the gaps of a pinch across usual zooms. Bounded because the
-  /// marks of a small gap are a good part of the series.
-  static const _maxCachedTickSelections = 12;
+  SlotTimes<T> get _slotTimes =>
+      SlotTimes(data: widget.data, timeOf: widget.timeOf);
 
   double? _gestureStartSlotExtent;
   double? _gestureStartContentPixelAtFocal;
@@ -283,7 +220,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       ..setSlotCount(widget.data.length)
       ..addListener(_onContextChanged);
     _ctx.viewChanges.addListener(_onViewChanged);
-    _ctx.tickMarkAt = _tickMarkAt;
+    _ctx.tickMarkAt = (index) => _slotTimes.markAt(index);
     _attachController();
     // Prevents the browser's native "swipe to navigate back/forward" for
     // horizontal trackpad scroll while the pointer is over the chart —
@@ -313,11 +250,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
   @override
   void didUpdateWidget(covariant InteractiveChart<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _autoscaleDirty = true;
+    _autoscaler.markDirty();
     _ctx.bumpDataRevision();
     if (widget.data.length != oldWidget.data.length) {
       // R-DATA-9: appending/changing data must not reset pan/zoom.
-      final prepended = _prependedCount(oldWidget.data, widget.data);
+      final prepended = _slotTimes.prependedSince(oldWidget.data);
       _ctx.setSlotCount(widget.data.length, prepended: prepended);
       final startExtent = _gestureStartSlotExtent;
       final startPixel = _gestureStartContentPixelAtFocal;
@@ -335,28 +272,6 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
       _ownedController = null;
       _attachController();
     }
-  }
-
-  /// How many items were inserted before the old first datum (R-DATA-10),
-  /// found by binary-searching the old first timestamp in the new, ascending
-  /// data. Zero unless older data really was prepended.
-  int _prependedCount(List<T> oldData, List<T> newData) {
-    if (oldData.isEmpty || newData.length <= oldData.length) {
-      return 0;
-    }
-    final target = widget.timeOf(oldData.first);
-    var lo = 0;
-    var hi = newData.length;
-    while (lo < hi) {
-      final mid = (lo + hi) >> 1;
-      if (widget.timeOf(newData[mid]).isBefore(target)) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
-    }
-    final found = lo < newData.length && widget.timeOf(newData[lo]) == target;
-    return found ? lo : 0;
   }
 
   void _onContextChanged() {
@@ -408,238 +323,20 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     return renderObject.localToGlobal(Offset.zero) & renderObject.size;
   }
 
+  /// Brings everything derived from the data and the view up to date: the
+  /// value extent, the marks on both axes and the gutter width. In this order,
+  /// as each step reads what the one before it set.
   void _recomputeDerivedState() {
-    _maybeAutoscale();
-    _maybeRebuildTimeTicks();
+    _autoscaler.update(ctx: _ctx, data: widget.data, layers: widget.layers);
+    _ctx
+      ..valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax)
+      ..timeTicks = _timeTicks.marksFor(
+        data: widget.data,
+        timeOf: widget.timeOf,
+        slotExtent: _ctx.slotExtent,
+        projectedSlotCount: _ctx.projectedSlotCount,
+      );
     _maybeGrowValueAxisWidth();
-  }
-
-  void _maybeAutoscale() {
-    final reEnabled = _ctx.autoscale && !_wasAutoscaling;
-    _wasAutoscaling = _ctx.autoscale;
-    if (_ctx.autoscale) {
-      final s = _ctx.visibleStart;
-      final e = _ctx.visibleEnd;
-      if (s != _lastAutoscaleStart ||
-          e != _lastAutoscaleEnd ||
-          widget.data.length != _lastDataLength ||
-          _autoscaleDirty ||
-          reEnabled) {
-        _autoscaleDirty = false;
-        _lastAutoscaleStart = s;
-        _lastAutoscaleEnd = e;
-        _lastDataLength = widget.data.length;
-
-        final extent = _combinedExtent(start: s, end: e);
-        var (lo, hi) = extent ?? (0.0, 1.0);
-        if (lo == hi) {
-          lo -= 0.5;
-          hi += 0.5;
-        }
-        final pad = (hi - lo) * 0.05;
-        final top = hi + pad;
-        final reserved = extent == null ? 0.0 : _reservedBottomFraction();
-        // Stretched downwards, so that `lo - pad` sits on top of the strip.
-        _ctx
-          ..reservedBottomFraction = reserved
-          ..setValueExtent(top - (top - (lo - pad)) / (1 - reserved), top);
-      }
-    } else {
-      _ctx.reservedBottomFraction = 0;
-    }
-    _ctx.valueTicks = niceValueTicks(_ctx.valueMin, _ctx.valueMax);
-  }
-
-  /// The union of every layer's extent over `[start, end)`, or null if none
-  /// contributes one.
-  ValueRange? _combinedExtent({required int start, required int end}) {
-    double? lo, hi;
-    for (final layer in widget.layers) {
-      final r = _extentOf(layer: layer, start: start, end: end);
-      if (r == null) {
-        continue;
-      }
-      lo = lo == null ? r.$1 : math.min(lo, r.$1);
-      hi = hi == null ? r.$2 : math.max(hi, r.$2);
-    }
-    return lo == null || hi == null ? null : (lo, hi);
-  }
-
-  /// The tallest strip a layer reserves at the bottom of the viewport.
-  double _reservedBottomFraction() {
-    var reserved = 0.0;
-    for (final layer in widget.layers) {
-      final fraction = layer.reservedBottomFraction;
-      if (fraction < 1) {
-        reserved = math.max(reserved, fraction);
-      }
-    }
-    return reserved;
-  }
-
-  /// [layer]'s extent over `[start, end)`. A very wide range (zoomed out
-  /// well past a pixel per slot) is combined from cached per-block extents,
-  /// so a pan does not rescan every visible datum.
-  ValueRange? _extentOf({
-    required ChartLayer<T> layer,
-    required int start,
-    required int end,
-  }) {
-    if (end - start <= _blockedExtentThreshold) {
-      return layer.extentFor(data: widget.data, start: start, end: end);
-    }
-    final data = widget.data;
-    return _ctx
-        .cached(
-          (layer, #extent),
-          () => BlockExtents(
-            (a, b) => layer.extentFor(data: data, start: a, end: b),
-          ),
-        )
-        .over(start, end);
-  }
-
-  /// Ranges up to this many slots are always asked of the layer directly.
-  static const _blockedExtentThreshold = 4096;
-
-  static double _quantizeSlotExtent(double slotExtent) {
-    // R-TIME-11: quantise to steps-per-doubling so a sustained pinch doesn't
-    // flicker the tick set every frame.
-    const stepsPerDoubling = 6.0;
-    final log2 = math.log(slotExtent) / math.ln2;
-    return (log2 * stepsPerDoubling).round() / stepsPerDoubling;
-  }
-
-  /// Selects the time marks (R-TIME-7) for the current zoom, if anything they
-  /// depend on changed since they were last selected: the zoom bucket, the
-  /// data length or the projected-slot count. Panning and value-axis changes
-  /// leave them alone.
-  ///
-  /// When the data changed, the time-tick source is brought up to date first
-  /// ([_refreshTickSource]), and only then are the marks selected again. A
-  /// pure zoom therefore costs one selection pass and no `timeOf` calls, and a
-  /// bar appended by a live feed maps only that bar.
-  void _maybeRebuildTimeTicks() {
-    if (widget.data.isEmpty) {
-      _ctx.timeTicks = const [];
-      // Select again once there is data, even at the same zoom and length.
-      _lastTickSlotExtentBucket = null;
-      return;
-    }
-    final bucket = _quantizeSlotExtent(_ctx.slotExtent);
-    // The overscroll region grows and shrinks with the viewport width, so the
-    // projected marks must follow (a window made wider needs labels further
-    // right). Rounded up to a multiple of 16 so a continuous resize does not
-    // rebuild the whole set on every pixel.
-    final projectedCount = (_ctx.projectedSlotCount + 15) ~/ 16 * 16;
-    if (bucket == _lastTickSlotExtentBucket &&
-        widget.data.length == _lastTickSlotCount &&
-        projectedCount == _lastTickProjectedCount) {
-      return;
-    }
-    _lastTickSlotExtentBucket = bucket;
-    _lastTickSlotCount = widget.data.length;
-    _lastTickProjectedCount = projectedCount;
-
-    final data = widget.data;
-    if (!identical(_tickSource, data) ||
-        _tickRealCount != data.length ||
-        _tickSourceProjected != projectedCount) {
-      _refreshTickSource(data, projectedCount);
-    }
-    _ctx.timeTicks = _tickMarksAt(_ctx.slotExtent);
-  }
-
-  /// The marks for [slotExtent], selected from the current source unless they
-  /// already were for its slot gap.
-  List<TickMark> _tickMarksAt(double slotExtent) {
-    final gap = tickIndexGap(slotExtent);
-    final known = _tickMarksByGap[gap];
-    if (known != null) {
-      return known;
-    }
-    if (_tickMarksByGap.length >= _maxCachedTickSelections) {
-      _tickMarksByGap.remove(_tickMarksByGap.keys.firstOrNull);
-    }
-    final marks = buildTickMarks(
-      times: _tickTimes,
-      realCount: _tickRealCount,
-      slotExtent: slotExtent,
-      candidates: _tickCandidates,
-    );
-    _tickMarksByGap[gap] = marks;
-    return marks;
-  }
-
-  /// Brings the time-tick source ([_tickTimes] and [_tickCandidates]) up to
-  /// date with [data] and [projectedCount], doing as little as the change
-  /// allows:
-  ///
-  /// - the same list of the same length (only the projected count changed):
-  ///   the real times and weights are reused as they are;
-  /// - the old series with bars added at its end: only the new bars are
-  ///   mapped through `timeOf` and weighed;
-  /// - a new list with the same times (a live price, delivered as a new list):
-  ///   every bar is mapped to find that out, and nothing else is done;
-  /// - anything else (a prepend, a shorter or different series): every bar is
-  ///   mapped and weighed again.
-  ///
-  /// Otherwise the projected times, their weights and the candidate grouping
-  /// are recomputed, since they depend on the end of the series, and the
-  /// marks selected so far are dropped.
-  ///
-  /// "Same series" and "appended" are judged without scanning the data. A list
-  /// is the same series when it is the very same instance and length. It is
-  /// an append when its first bar and the last bar already known have the
-  /// times they had, and it is longer. An edit that changes neither of those
-  /// two times, inside a list that stays the same instance or that grows,
-  /// goes unnoticed, as it did before this cache existed (ticks were only
-  /// rebuilt on a length or zoom change); a caller that rewrites times in the
-  /// middle of a series should pass a series of a different length or start.
-  void _refreshTickSource(List<T> data, int projectedCount) {
-    final known = _tickReal;
-    final sameSeries =
-        known != null &&
-        identical(_tickSource, data) &&
-        known.length == data.length;
-    // Appended: the same first and last-known bars, and more after them.
-    final appended =
-        known != null &&
-        known.isNotEmpty &&
-        data.length > known.length &&
-        widget.timeOf(data.first) == known.first &&
-        widget.timeOf(data[known.length - 1]) == known.last;
-    final List<DateTime> real;
-    if (appended) {
-      real = known;
-      for (var i = known.length; i < data.length; i++) {
-        known.add(widget.timeOf(data[i]));
-      }
-    } else if (sameSeries) {
-      real = known;
-    } else {
-      real = [for (final d in data) widget.timeOf(d)];
-      if (projectedCount == _tickSourceProjected && listEquals(real, known)) {
-        _tickSource = data;
-        return;
-      }
-      _tickReal = real;
-      _tickRealWeights = [];
-    }
-    final realWeights = _tickRealWeights
-      ..addAll(tickWeightsFrom(times: real, start: _tickRealWeights.length));
-
-    final times = [...real, ...projectTimes(real, projectedCount)];
-    final weights = [
-      ...realWeights,
-      ...tickWeightsFrom(times: times, start: realWeights.length),
-    ];
-    _tickTimes = times;
-    _tickCandidates = TickCandidates.fromWeights(weights);
-    _tickRealCount = real.length;
-    _tickSource = data;
-    _tickSourceProjected = projectedCount;
-    _tickMarksByGap.clear();
   }
 
   void _maybeGrowValueAxisWidth() {
@@ -962,53 +659,13 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>>
     if (index < widget.data.length) {
       _ctx.setHighlighted(index, pointer: localPosition);
     } else {
-      final projected = projectTimes(
-        _tailTimes(),
-        index - widget.data.length + 1,
-      );
       _ctx.setHighlighted(
         index,
-        projectedTime: projected.lastOrNull,
+        projectedTime: _slotTimes.projectedTimeAt(index),
         pointer: localPosition,
       );
     }
   }
-
-  /// The slot at [index] as a tick mark, whether or not it has a label.
-  TickMark _tickMarkAt(int index) {
-    final time = _timeAt(index);
-    return TickMark(
-      index: index,
-      time: time,
-      // R-TIME-2: the first datum opens with maximum context.
-      weight: index <= 0
-          ? TickMarkWeight.year
-          : timeWeight(_timeAt(index - 1), time),
-      projected: index >= widget.data.length,
-    );
-  }
-
-  DateTime _timeAt(int index) {
-    final data = widget.data;
-    if (index < data.length) {
-      return widget.timeOf(data[index]);
-    }
-    final projected = projectTimes(_tailTimes(), index - data.length + 1);
-    return projected.lastOrNull ?? DateTime.now();
-  }
-
-  /// The times of the newest data, as many as [projectTimes] reads to infer
-  /// the cadence. Mapping the whole series on every hover move would make the
-  /// crosshair cost grow with the data length.
-  List<DateTime> _tailTimes() {
-    final data = widget.data;
-    final from = math.max(0, data.length - _projectionSampleSize - 1);
-    return [for (var i = from; i < data.length; i++) widget.timeOf(data[i])];
-  }
-
-  /// How many intervals [projectTimes] samples to infer the cadence (its
-  /// default `sampleSize`).
-  static const _projectionSampleSize = 100;
 
   void _clearHighlight() => _ctx.setHighlighted(null);
 
