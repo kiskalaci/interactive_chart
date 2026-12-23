@@ -261,7 +261,9 @@ void main() {
           )
           .toList();
       final ys = lines.map((p) => p.top!).toList()..sort();
-      final expected = [for (final v in h.ctx.valueTicks) h.ctx.yOf(v)]..sort();
+      final expected = [
+        for (final v in h.ctx.valueTicks) h.ctx.snap(h.ctx.yOf(v)),
+      ]..sort();
       expect(ys.length, expected.length);
       for (var i = 0; i < ys.length; i++) {
         expect(ys[i], closeTo(expected[i], 1e-9));
@@ -290,7 +292,7 @@ void main() {
         for (final m in h.ctx.timeTicks)
           if (h.ctx.xOf(m.index) >= -1 &&
               h.ctx.xOf(m.index) <= h.ctx.viewportWidth + 1)
-            h.ctx.xOf(m.index),
+            h.ctx.snap(h.ctx.xOf(m.index)),
       ];
       expect(verticals, expected);
       expect(verticals, isNotEmpty);

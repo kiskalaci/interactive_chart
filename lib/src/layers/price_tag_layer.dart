@@ -75,7 +75,7 @@ class PriceTagLayer<T> extends ChartLayer<T> {
         children: [
           Positioned(
             left: 0,
-            top: y,
+            top: ctx.snap(y),
             width: size.width,
             height: 1,
             child: ColoredBox(color: lineColor),
@@ -97,7 +97,7 @@ class PriceTagLayer<T> extends ChartLayer<T> {
     }
     return IgnorePointer(
       child: CustomSingleChildLayout(
-        delegate: _TagLayoutDelegate(centerY: ctx.yOf(value)),
+        delegate: _TagLayoutDelegate(centerY: ctx.snap(ctx.yOf(value))),
         child: Container(
           padding: _tagPadding,
           color: tagColor,

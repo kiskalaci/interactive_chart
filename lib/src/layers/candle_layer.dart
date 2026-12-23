@@ -126,6 +126,7 @@ class CandleLayer<T> extends ChartLayer<T> {
             candles: content.shapes,
             upColor: upColor,
             downColor: downColor,
+            devicePixelRatio: ctx.devicePixelRatio,
           ),
         ),
       ],
@@ -177,7 +178,7 @@ class CandleLayer<T> extends ChartLayer<T> {
       if (col == null) {
         return;
       }
-      final left = col - ctx.scrollOffset;
+      final left = col - ctx.snappedScrollOffset;
       final yHigh = ctx.yOf(h);
       final yOpen = ctx.yOf(o);
       final yClose = ctx.yOf(c);

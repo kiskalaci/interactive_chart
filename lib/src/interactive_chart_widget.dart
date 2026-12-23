@@ -980,7 +980,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         constraints.maxHeight - timeAxisHeight,
       );
 
-      _ctx.setViewportSize(viewportWidth, viewportHeight);
+      _ctx
+        ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
+        ..setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
 
       final viewport = SizedBox(

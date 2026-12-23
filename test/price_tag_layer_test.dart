@@ -118,7 +118,10 @@ void main() {
       final origin = tester.getTopLeft(_chartFinder);
       expect(_lineFinder, findsOneWidget);
       final line = tester.getRect(_lineFinder);
-      expect(line.top - origin.dy, closeTo(h.ctx.yOf(_valueOf(29)), 0.001));
+      expect(
+        line.top - origin.dy,
+        closeTo(h.ctx.snap(h.ctx.yOf(_valueOf(29))), 0.001),
+      );
       expect(line.height, 1);
       expect(line.left - origin.dx, 0);
       expect(line.width, h.ctx.viewportWidth);

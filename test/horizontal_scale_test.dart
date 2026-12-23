@@ -53,7 +53,8 @@ void main() {
             expect(ctx.indexAtViewportX(ctx.xOf(i)), i);
             expect(
               ctx.fractionalIndexAtViewportX(ctx.xOf(i)),
-              closeTo(i + 0.5, 1e-9),
+              // Drawn on a whole pixel, so up to half of one away.
+              closeTo(i + 0.5, 0.5 / extent + 1e-6),
             );
           }
         }

@@ -21,7 +21,7 @@ class GridLayer<T> extends ChartLayer<T> {
       for (final v in ctx.valueTicks)
         Positioned(
           left: 0,
-          top: ctx.yOf(v),
+          top: ctx.snap(ctx.yOf(v)),
           width: size.width,
           height: 1,
           child: ColoredBox(color: color),
@@ -53,7 +53,7 @@ class GridLayer<T> extends ChartLayer<T> {
         break;
       }
       yield Positioned(
-        left: x,
+        left: ctx.snap(x),
         top: 0,
         width: 1,
         height: size.height,

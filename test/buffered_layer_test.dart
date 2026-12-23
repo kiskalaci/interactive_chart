@@ -128,14 +128,19 @@ void main() {
       }
       expect(probe.computes, computes);
       expect(probe.paints, paints);
-      expect(_shift(tester), closeTo(-(3 + 17.5 - 40 + 24), 1e-9));
+      // By whole physical pixels.
+      expect(h.ctx.scrollOffset, 4000 + 3 + 17.5 - 40 + 24);
+      expect(
+        _shift(tester),
+        closeTo(4000 - h.ctx.snap(4000 + 3 + 17.5 - 40 + 24), 1e-9),
+      );
 
       // A real drag too.
       await tester.drag(_chartFinder, const Offset(-30, 0));
       await tester.pumpAndSettle();
       expect(probe.computes, computes);
       expect(probe.paints, paints);
-      expect(_shift(tester), closeTo(4000 - h.ctx.scrollOffset, 1e-9));
+      expect(_shift(tester), closeTo(4000 - h.ctx.snappedScrollOffset, 1e-9));
     });
 
     testWidgets("a pan past the margin recomputes at the new position", (

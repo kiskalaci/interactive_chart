@@ -2,6 +2,7 @@ import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
+import "package:interactive_chart/src/painting/pixel_snap.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
 /// Shared render/interaction state for one `InteractiveChart`.
@@ -52,6 +53,20 @@ class InteractiveChartContext extends ChangeNotifier {
 
   double _scrollOffset = 0;
   double get scrollOffset => _scrollOffset;
+
+  /// Physical pixels per logical pixel, which [snap] rounds to. Set by the
+  /// chart on every build.
+  double devicePixelRatio = 1;
+
+  /// [value] (logical pixels) rounded to the nearest physical pixel. A thin
+  /// line or a rectangle edge drawn there is crisp; between two pixels it is
+  /// smeared over both, and shimmers while it moves.
+  double snap(double value) => snapToPixel(value, devicePixelRatio);
+
+  /// [scrollOffset] as it is drawn: on a physical pixel, so a pan moves
+  /// everything by whole pixels. [scrollOffset] itself stays exact, so nothing
+  /// is lost over many small moves.
+  double get snappedScrollOffset => snap(_scrollOffset);
 
   double viewportWidth = 0;
   double viewportHeight = 0;
@@ -273,10 +288,12 @@ class InteractiveChartContext extends ChangeNotifier {
 
   /// The single `xOf` every layer must use (R-SCALE-2) — index to viewport
   /// pixel, centred on the slot. Time always runs left-to-right; only the
-  /// initial scroll position depends on [initialAnchor].
+  /// initial scroll position depends on [initialAnchor]. Follows
+  /// [snappedScrollOffset], so it is within half a physical pixel of the exact
+  /// position.
   double xOf(int index) {
     final contentPixel = index * _slotExtent + _slotExtent / 2;
-    return contentPixel - _scrollOffset;
+    return contentPixel - snappedScrollOffset;
   }
 
   double yOf(double value) {

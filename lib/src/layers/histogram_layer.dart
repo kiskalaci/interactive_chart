@@ -122,7 +122,11 @@ class HistogramLayer<T> extends ChartLayer<T> {
             paintersOf: (content) => [
               (
                 key: null,
-                painter: BarPainter(bars: content.rects, color: color),
+                painter: BarPainter(
+                  bars: content.rects,
+                  color: color,
+                  devicePixelRatio: ctx.devicePixelRatio,
+                ),
               ),
             ],
             overlay: interactive
@@ -152,7 +156,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
         // Baseline so the strip reads as its own region.
         Positioned(
           left: 0,
-          top: stripTop,
+          top: ctx.snap(stripTop),
           width: size.width,
           height: 1,
           child: ColoredBox(color: color.withValues(alpha: 0.3)),
@@ -216,7 +220,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
       if (col != column) {
         if (column != null) {
           add(
-            left: column - ctx.scrollOffset,
+            left: column - ctx.snappedScrollOffset,
             width: 1,
             v: tallest,
             first: first,
@@ -233,7 +237,7 @@ class HistogramLayer<T> extends ChartLayer<T> {
     }
     if (column != null) {
       add(
-        left: column - ctx.scrollOffset,
+        left: column - ctx.snappedScrollOffset,
         width: 1,
         v: tallest,
         first: first,
