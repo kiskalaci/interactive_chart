@@ -240,6 +240,33 @@ void main() {
   });
 
   group("TC-GRID-01 grid lines", () {
+    testWidgets("draws the lines of the chosen axis", (tester) async {
+      Future<(int, int)> lines(Axis? axis) async {
+        await tester.pumpWidget(const SizedBox());
+        await _pump(
+          tester,
+          () => [
+            LineLayer<int>(valueOf: (i) => 10.0 + i % 5),
+            GridLayer<int>(axis: axis, color: _gridColor),
+          ],
+        );
+        final sizes = [
+          for (final e in _boxes(_gridColor).evaluate())
+            (e.renderObject! as RenderBox).size,
+        ];
+        return (
+          sizes.where((s) => s.width > s.height).length,
+          sizes.where((s) => s.height > s.width).length,
+        );
+      }
+
+      final (horizontal, vertical) = await lines(null);
+      expect(horizontal, greaterThan(0));
+      expect(vertical, greaterThan(0));
+      expect(await lines(Axis.horizontal), (horizontal, 0));
+      expect(await lines(Axis.vertical), (0, vertical));
+    });
+
     testWidgets("one horizontal line per value tick at yOf(tick)", (
       tester,
     ) async {

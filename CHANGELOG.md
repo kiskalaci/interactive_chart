@@ -1,5 +1,6 @@
 ## Unreleased
 
+* `GridLayer.axis` draws only the horizontal or only the vertical grid lines. Null, the default, draws both.
 * **Breaking:** `CrosshairLayer` draws only its lines unless given label builders. `timeOf`, `timeFormatter`, `labelStyle` and `labelBackground` are removed.
 * `CrosshairLayer`: `snapTo` (`snap` or `free`), dashed lines (`lineStyle`, `dashLength`, `dashGap`) and four slot builders (`leftBuilder`, `rightBuilder`, `topBuilder`, `bottomBuilder`) that get the highlighted `TickMark` and value. The ones on the sides of the axes draw on them. `CrosshairBadge` is a ready-made label, with `CrosshairBadge.formatTime` for times, and `truncateToDecimals` is exported. A still mouse now follows the slots under it on pan and zoom.
 * New `ChartLayer.buildTimeAxisOverlay` and `dependsOnPointer`, and `ValueAxisConfig.minWidth`.
