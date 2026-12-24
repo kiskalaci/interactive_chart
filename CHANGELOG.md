@@ -1,5 +1,10 @@
 ## Unreleased
 
+* Fixed the app hanging until it ran out of memory when the value axis was zoomed in very far. Zooming in now stops while the axis labels can still be told apart.
+* Fixed a `RangeError`, or new bars not showing, when the `data` list was changed in place instead of being replaced.
+* Fixed a chart that was opened without data showing the oldest bars once it had some. `initialAnchor` now applies when data first arrives, and again after the data was emptied.
+* Fixed the time labels staying those of the old series when the data was replaced by a series of the same length, such as another interval.
+* Fixed every chart in a browser leaving its wheel listener on the page after it was removed.
 * Fixed the time labels staying away after the data was emptied and filled again with the same number of items at the same zoom.
 * Stopping a glide no longer rebuilds the layers.
 * A new bar at the end of a long series costs the same however long the series is.

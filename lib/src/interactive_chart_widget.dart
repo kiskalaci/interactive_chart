@@ -66,12 +66,16 @@ class InteractiveChart<T> extends StatefulWidget {
   /// last datum and prepending older data keep the current pan and zoom.
   /// Unsorted data does not throw, but axis labels, projected slots and
   /// prepend detection are undefined.
+  ///
+  /// It can be a new list or the same one changed in place, as long as the
+  /// chart is rebuilt right after the change.
   final List<T> data;
   final DateTime Function(T datum) timeOf;
   final List<ChartLayer<T>> layers;
 
-  /// Where the chart opens. Read once when the chart is first laid out;
-  /// changing it later does not move the view.
+  /// Where the chart opens. Read once when the chart is created, and applied
+  /// when it first has data, or has data again after it was emptied; changing
+  /// it later does not move the view.
   final ChartAnchor initialAnchor;
 
   /// The zoom the chart opens at. Read once; changing it later does not
@@ -136,6 +140,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   final _autoscaler = Autoscaler<T>();
   final _timeTicks = TimeTickCache<T>();
 
+  /// The first datum at the last update, null if there was none. Kept because
+  /// a list that was changed in place no longer has it.
+  ({T datum})? _first;
+
   SlotTimes<T> get _slotTimes =>
       SlotTimes(data: widget.data, timeOf: widget.timeOf);
 
@@ -157,6 +165,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       ..addListener(_onContextChanged);
     _ctx.viewChanges.addListener(_onViewChanged);
     _ctx.tickMarkAt = (index) => _slotTimes.markAt(index);
+    _rememberFirst();
     _attachController();
     // The very first layout doesn't go through a gesture, so _ctx never
     // calls notifyListeners() for it (see _recomputeDerivedState) — nudge
@@ -167,6 +176,11 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         _ctx.announce();
       }
     });
+  }
+
+  void _rememberFirst() {
+    final data = widget.data;
+    _first = data.isEmpty ? null : (datum: data.first);
   }
 
   void _attachController() {
@@ -183,11 +197,20 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     super.didUpdateWidget(oldWidget);
     _autoscaler.markDirty();
     _ctx.bumpDataRevision();
-    if (widget.data.length != oldWidget.data.length) {
+    // Compared with what the chart last saw, not with the old widget's data:
+    // that is the same list when it was changed in place.
+    if (widget.data.length != _ctx.slotCount) {
       // R-DATA-9: appending/changing data must not reset pan/zoom.
-      final prepended = _slotTimes.prependedSince(oldWidget.data);
+      final first = _first;
+      final prepended = first == null
+          ? 0
+          : _slotTimes.prependedSince(
+              oldFirst: first.datum,
+              oldLength: _ctx.slotCount,
+            );
       _ctx.setSlotCount(widget.data.length, prepended: prepended);
     }
+    _rememberFirst();
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller?.detach(_ctx);
       _ownedController?.dispose();
@@ -238,6 +261,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
       ..timeTicks = _timeTicks.marksFor(
         data: widget.data,
         timeOf: widget.timeOf,
+        dataRevision: _ctx.dataRevision,
         slotExtent: _ctx.slotExtent,
         projectedSlotCount: _ctx.projectedSlotCount,
       );

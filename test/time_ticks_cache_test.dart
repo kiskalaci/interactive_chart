@@ -1,6 +1,7 @@
 // Zooming reselects the time marks, but must not map the whole series through
 // `timeOf` or weigh it again: that cost grew with the data length and made a
 // pinch drop frames (see docs/poc_notes.md).
+import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart/src/time_axis/time_tick_cache.dart";
@@ -141,6 +142,69 @@ void main() {
     await tester.pumpAndSettle();
     final after = h.ctx.timeTicks.map((m) => m.time).toList();
     expect(after.first, isNot(before.first));
+  });
+
+  testWidgets("a series of the same length gets its own marks at once", (
+    tester,
+  ) async {
+    useLargeSurface(tester);
+    List<(int, DateTime)> marksOf(ChartHarness<int> h) => [
+      for (final m in h.ctx.timeTicks) (m.index, m.time),
+    ];
+    Future<List<(int, DateTime)>> fresh(List<int> data) async {
+      final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(h.app(data));
+      await tester.pumpAndSettle();
+      return marksOf(h);
+    }
+
+    final minutes = intSeries(0, 300);
+    final days = [for (var i = 0; i < 300; i++) i * 24 * 60];
+    // Starts at the same time as the minutes, so only the end differs.
+    expect(days.first, minutes.first);
+    final expectedDays = await fresh(days);
+    final moved = intSeries(1, 301);
+    final expectedMoved = await fresh(moved);
+    await tester.pumpWidget(const SizedBox());
+
+    // Another interval, without a zoom in between.
+    final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+    await tester.pumpWidget(h.app(minutes));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(h.app(days));
+    await tester.pumpAndSettle();
+    expect(marksOf(h), expectedDays);
+
+    // A window that moves on by a bar, in one list that is changed in place.
+    final window = intSeries(0, 300);
+    await tester.pumpWidget(h.app(window));
+    await tester.pumpAndSettle();
+    window
+      ..removeAt(0)
+      ..add(300);
+    await tester.pumpWidget(h.app(window));
+    await tester.pumpAndSettle();
+    expect(marksOf(h), expectedMoved);
+  });
+
+  test("a live price as a new list looks at the ends of the series only", () {
+    var calls = 0;
+    final cache = TimeTickCache<int>();
+    List<TickMark> marks(int revision) => cache.marksFor(
+      data: intSeries(0, 5000),
+      timeOf: (i) {
+        calls++;
+        return minuteTime(i);
+      },
+      dataRevision: revision,
+      slotExtent: 8,
+      projectedSlotCount: 20,
+    );
+    final first = marks(0);
+    calls = 0;
+    expect(marks(1), same(first));
+    expect(calls, lessThanOrEqualTo(2));
   });
 
   testWidgets("the marks come back when emptied data is filled again", (

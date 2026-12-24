@@ -398,6 +398,66 @@ void main() {
     });
   });
 
+  group("the same list, changed in place", () {
+    late ChartHarness<int> h;
+    late List<int> data;
+
+    Future<void> open(
+      WidgetTester tester, {
+      ChartAnchor anchor = ChartAnchor.left,
+    }) async {
+      h = ChartHarness<int>(
+        timeOf: minuteTime,
+        anchor: anchor,
+        layers: () => [
+          const GridLayer(),
+          LineLayer(valueOf: (d) => d.toDouble()),
+        ],
+      );
+      data = intSeries(1000, 1400);
+      await tester.pumpWidget(h.app(data));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> rebuild(WidgetTester tester) async {
+      await tester.pumpWidget(h.app(data));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(h.ctx.slotCount, data.length);
+    }
+
+    testWidgets("added bars show, and leave the view alone", (tester) async {
+      await open(tester);
+      final offset = h.ctx.scrollOffset;
+      data.addAll(intSeries(1400, 1410));
+      await rebuild(tester);
+      expect(h.ctx.scrollOffset, offset);
+      h.controller.jumpToLatest();
+      await tester.pumpAndSettle();
+      expect(h.controller.visibleRange.$2, 1410 - 1000);
+    });
+
+    testWidgets("removed bars do not throw", (tester) async {
+      await open(tester, anchor: ChartAnchor.right);
+      data.removeRange(5, data.length);
+      await rebuild(tester);
+      expect(h.controller.visibleRange.$2, 5);
+      data.clear();
+      await rebuild(tester);
+      expect(h.controller.visibleRange, (0, 0));
+    });
+
+    testWidgets("older bars put in front do not move the view", (tester) async {
+      await open(tester, anchor: ChartAnchor.right);
+      final (start, end) = h.controller.visibleRange;
+      final x = h.ctx.xOf(start);
+      data.insertAll(0, intSeries(900, 1000));
+      await rebuild(tester);
+      expect(h.controller.visibleRange, (start + 100, end + 100));
+      expect(h.ctx.xOf(start + 100), closeTo(x, 0.01));
+    });
+  });
+
   group("TC-DATA-14 NaN and infinity are gaps", () {
     for (final bad in [double.nan, double.infinity, double.negativeInfinity]) {
       testWidgets("line breaks at $bad and extent ignores it", (tester) async {

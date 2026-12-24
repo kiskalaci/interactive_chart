@@ -254,9 +254,13 @@ void main() {
     testWidgets("TC-AXIS-06 time labels that would cross an edge are dropped", (
       tester,
     ) async {
-      final ctx = InteractiveChartContext(slotExtent: 10)
-        ..setViewportSize(300, 100)
-        ..setSlotCount(30);
+      final ctx =
+          InteractiveChartContext(
+              slotExtent: 10,
+              initialAnchor: ChartAnchor.left,
+            )
+            ..setViewportSize(300, 100)
+            ..setSlotCount(30);
       DateTime t(int i) => minuteTime(i);
       ctx.timeTicks = [
         TickMark(
@@ -499,18 +503,22 @@ void main() {
       List<TickMarkWeight> weights, {
       TextStyle? style,
     }) async {
-      final ctx = InteractiveChartContext(slotExtent: 10)
-        ..setViewportSize(300, 100)
-        ..setSlotCount(30)
-        ..timeTicks = [
-          for (var i = 0; i < weights.length; i++)
-            TickMark(
-              index: 5 + i * 10,
-              time: minuteTime(5 + i * 10),
-              weight: weights[i],
-              projected: false,
-            ),
-        ];
+      final ctx =
+          InteractiveChartContext(
+              slotExtent: 10,
+              initialAnchor: ChartAnchor.left,
+            )
+            ..setViewportSize(300, 100)
+            ..setSlotCount(30)
+            ..timeTicks = [
+              for (var i = 0; i < weights.length; i++)
+                TickMark(
+                  index: 5 + i * 10,
+                  time: minuteTime(5 + i * 10),
+                  weight: weights[i],
+                  projected: false,
+                ),
+            ];
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
@@ -582,29 +590,33 @@ void main() {
     ) async {
       // Index 0 sits 5 px from the edge: its label would cross it and is
       // dropped, so the heaviest *visible* mark is the weight-50 one.
-      final ctx = InteractiveChartContext(slotExtent: 10)
-        ..setViewportSize(300, 100)
-        ..setSlotCount(30)
-        ..timeTicks = [
-          TickMark(
-            index: 0,
-            time: minuteTime(0),
-            weight: TickMarkWeight.year,
-            projected: false,
-          ),
-          TickMark(
-            index: 15,
-            time: minuteTime(15),
-            weight: TickMarkWeight.day,
-            projected: false,
-          ),
-          TickMark(
-            index: 25,
-            time: minuteTime(25),
-            weight: TickMarkWeight.minute1,
-            projected: false,
-          ),
-        ];
+      final ctx =
+          InteractiveChartContext(
+              slotExtent: 10,
+              initialAnchor: ChartAnchor.left,
+            )
+            ..setViewportSize(300, 100)
+            ..setSlotCount(30)
+            ..timeTicks = [
+              TickMark(
+                index: 0,
+                time: minuteTime(0),
+                weight: TickMarkWeight.year,
+                projected: false,
+              ),
+              TickMark(
+                index: 15,
+                time: minuteTime(15),
+                weight: TickMarkWeight.day,
+                projected: false,
+              ),
+              TickMark(
+                index: 25,
+                time: minuteTime(25),
+                weight: TickMarkWeight.minute1,
+                projected: false,
+              ),
+            ];
       await tester.pumpWidget(
         Directionality(
           textDirection: TextDirection.ltr,
