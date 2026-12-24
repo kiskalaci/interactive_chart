@@ -32,7 +32,8 @@ state and puts the pieces together. Each concern has its own file:
 | Concern | File in `lib/src/` |
 |---|---|
 | Scroll, zoom, value extent, highlight, and who hears about changes | `chart_context.dart` |
-| Selecting and remembering the time marks | `time_axis/time_tick_cache.dart` |
+| Remembering the time marks across zooms and data changes | `time_axis/time_tick_cache.dart` |
+| Selecting the time marks, and what from | `time_axis/tick_selection.dart`, `tick_candidates.dart` |
 | The time of any slot, real or projected | `time_axis/slot_times.dart` |
 | Fitting the value extent to the visible data | `value_axis/autoscaler.dart` |
 | Which interaction a pointer is for, the wheel and hovering | `gestures/chart_gestures.dart` |
@@ -125,7 +126,11 @@ Three rules keep it fast:
   first, lowest, highest and last point, so the stroke covers the same
   pixels. Columns are counted in content pixels, so they do not shift while
   panning. Taps and hovers still report the slot under the pointer. A column
-  of gaps breaks a line; a gap inside a column does not.
+  of gaps breaks a line; a gap inside a column does not. What each column
+  amounts to is kept (`ColumnBlocks`, `lib/src/painting/column_blocks.dart`),
+  so a new value extent does not read the data again, and a pan only reads the
+  columns it brings in. It is dropped with the data, so a live feed gains
+  nothing from it.
 - **Wide ranges use cached block extents.** When more than 4096 slots are
   visible, autoscale combines each layer's `extentFor` over cached 256-slot
   blocks (`BlockExtents`), so a pan reads only the partial blocks at the
@@ -134,9 +139,9 @@ Three rules keep it fast:
   Caches live in `ctx.cached` and are dropped on every parent rebuild. This
   needs `extentFor` to be a min/max that can be combined over sub-ranges,
   which the built-in layers are; the `ChartLayer.extentFor` docs say so.
-- **Tick selection is near-linear.** `buildTickMarks` groups candidates by
+- **Tick selection is near-linear.** `TickSelection` groups candidates by
   weight instead of sorting them, and checks only the neighbouring buckets of
-  `minIndexGap` slots for a conflict. It picks exactly the marks the pairwise
+  `indexGap` slots for a conflict. It picks exactly the marks the pairwise
   greedy pass did (`test/tick_selection_test.dart`). For 300k one-minute bars
   at 8 px per slot that is about 20 ms instead of about 10 s, which matters
   because the marks are rebuilt each time a pinch crosses a zoom bucket.
@@ -145,6 +150,10 @@ Three rules keep it fast:
   (`tickIndexGap`). Several zoom buckets share a gap, and a pinch passes the
   same ones on the way back, so up to 12 selections are kept until the times
   change. A new list with the same times (a live price) keeps them.
+- **A new bar costs the same on any series length.** It cannot change marks
+  further left than a slot gap per weight, so `TickSelection` keeps those and
+  selects again only after them (`test/tick_selection_test.dart` compares it
+  with a fresh selection).
 - **Drawing is on physical pixels.** `ctx.scrollOffset` stays exact; `xOf` and
   painted layers follow `ctx.snappedScrollOffset`, and the painters round
   their shapes (`lib/src/painting/pixel_snap.dart`). Rounding relative to a
