@@ -124,7 +124,8 @@ Three rules keep it fast:
   for its column: first open, highest high, lowest low, last close. A bar is
   as tall as the tallest in its column. A line keeps only each column's
   first, lowest, highest and last point, so the stroke covers the same
-  pixels. Columns are counted in content pixels, so they do not shift while
+  pixels. In a browser it is drawn as triangles instead of a path, which is
+  much cheaper there (`lib/src/painting/line_mesh.dart`). Columns are counted in content pixels, so they do not shift while
   panning. Taps and hovers still report the slot under the pointer. A column
   of gaps breaks a line; a gap inside a column does not. What each column
   amounts to is kept (`ColumnBlocks`, `lib/src/painting/column_blocks.dart`),
@@ -433,6 +434,10 @@ args over one 16 s autopilot round, in two runs: 60 fps, UI thread 4.2 and
 4.4 ms on average, 8.1 and 8.0 ms at the 90th percentile, 19 and 31 ms at
 worst; raster thread 2.2 and 2.3 ms on average, 4.5 and 4.6 ms at worst.
 Opening it takes about 0.4 s.
+
+In Chrome (release build, the same Mac, 60 Hz, a 1440x754 window at 2x), one
+round averages 59 fps, with no gap between frames over 34 ms. With 16 moving
+averages it is 55 fps.
 
 The demo hands the chart the same list until a candle is added. That matters at
 this size: given a new list of the same length, the chart reads every time in
@@ -781,6 +786,7 @@ a vertical line at every visible time mark, which TC-GRID-01 covers.
 | TC-LINE-08 | ✅ Marker position | Marker centre equals `(xOf(last), yOf(value))` for odd and even marker sizes | W | P0 |
 | TC-LINE-09 | ✅ Marker ignores pointer events | Hover and drag over the marker behave as if it were not there | W | P0 |
 | TC-LINE-10 | ✅ Live tick moves the last value | Marker moves with it; a stateful marker (e.g. animation) keeps its state across ticks | W | P1 |
+| TC-LINE-11 | ✅ Dense line drawn as a mesh (browsers, below a pixel per slot; `test/line_mesh_test.dart`) | Same pixels as the path, within a few percent, at pixel ratios 1 to 3 and for hairlines; long lines are complete; a translucent line stays a path | U | P1 |
 | TC-EVENT-01 | ✅ Markers (`test/event_layer_test.dart`) | One icon per event, centred on its day's slot, resting on the bottom (or `bottomInsetFraction` up); same-day events stack; days without a datum and off-screen events are not built | W | P0 |
 | TC-EVENT-05 | ✅ Overlap | Icons closer than a marker width are hidden (every icon of a touching cluster), return when zoomed in, and the result does not change with the pan offset; same-day stacks are not hidden | W | P0 |
 | TC-EVENT-02 | ✅ Details card | Tapping an icon opens a card centred in the viewport with title, description and close button; the button, or a tap outside, closes it; a tap on the card does not | W | P0 |
@@ -1004,6 +1010,7 @@ still exercises every feature; it doesn't replace the automated cases above.
 | TC-DEMO-06 | Each arg, and the theme toggle | Applies (an arg recreates the demo, by design of Widgetbook; the theme does not) | M | P2 |
 | TC-DEMO-07 | Open "Stress test (performance)" in a profile build | Autopilot zooms in and out; the frame graph stays mostly green; touching the chart stops the autopilot | M | P2 |
 | TC-DEMO-08 | Open "Intraday (live, 5 minutes)", speed at 300 | Candles fill the session from left to right; it starts over after 16:00 | M | P2 |
+| TC-DEMO-09 | ✅ The stress test's numbers change (`widgetbook/test/frame_stats_bar_test.dart`) | The buttons and the chart below them stay where they are, at any width | W | P2 |
 
 ### Exit criteria for production readiness
 

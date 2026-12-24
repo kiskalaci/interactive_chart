@@ -1,6 +1,8 @@
 import "dart:math" as math;
 
+import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/widgets.dart";
+import "package:interactive_chart/src/painting/line_mesh.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
 
 /// The geometry of what a layer paints for one datum, in the layer's
@@ -250,19 +252,49 @@ class BarPainter extends CustomPainter {
 /// joins, so sharp turns have no notches or gaps. A run needs at least two
 /// points to draw anything; separate runs are not joined, which is how a gap
 /// in the data shows.
+///
+/// In a browser, a line that [isDense] is drawn as a mesh instead
+/// ([drawLineMesh]). There, a path with several points per pixel takes most of
+/// the frame. Elsewhere it does not, and making the mesh costs more than it
+/// saves (measured on macOS). A translucent line is always a path, as the
+/// parts of a mesh overlap.
 class LinePainter extends CustomPainter {
   const LinePainter({
     required this.runs,
     required this.color,
     required this.strokeWidth,
+    this.isDense = false,
+    this.devicePixelRatio = 1,
+    this.meshIfDense = kIsWeb,
   });
 
   final List<List<Offset>> runs;
   final Color color;
   final double strokeWidth;
 
+  /// Whether the points are so close together that the shape of the turns
+  /// between them does not show.
+  final bool isDense;
+  final double devicePixelRatio;
+
+  /// Whether to draw a dense line as a mesh. For tests, which do not run in a
+  /// browser.
+  final bool meshIfDense;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (meshIfDense && isDense && color.a == 1) {
+      for (final run in runs) {
+        drawLineMesh(
+          canvas,
+          run,
+          color: color,
+          strokeWidth: strokeWidth,
+          devicePixelRatio: devicePixelRatio,
+        );
+      }
+      return;
+    }
     final path = Path();
     for (final run in runs) {
       if (run.length < 2) {
@@ -291,7 +323,10 @@ class LinePainter extends CustomPainter {
   bool shouldRepaint(LinePainter old) =>
       !identical(old.runs, runs) ||
       old.color != color ||
-      old.strokeWidth != strokeWidth;
+      old.strokeWidth != strokeWidth ||
+      old.isDense != isDense ||
+      old.meshIfDense != meshIfDense ||
+      old.devicePixelRatio != devicePixelRatio;
 }
 
 /// Paints a dashed line along the longer side of its box, on physical pixels
