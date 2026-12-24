@@ -6,8 +6,18 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+
+enum TimeMarksStep {
+  minute("1 minute", Duration(minutes: 1)),
+  hour("1 hour", Duration(hours: 1)),
+  day("1 day", Duration(days: 1)),
+  week("1 week", Duration(days: 7));
+
+  const TimeMarksStep(this.label, this.duration);
+
+  final String label;
+  final Duration duration;
+}
 
 /// Time axis marks of different weights.
 ///
@@ -17,55 +27,9 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 /// every tier. Heavier marks win when labels compete for space, and marks of
 /// weight month and above use the emphasized text style. The heaviest weight
 /// currently on screen is always bold.
-@widgetbook.UseCase(name: "Time mark weights", type: InteractiveChart)
-Widget timeMarkWeightsUseCase(BuildContext context) {
-  final step = context.knobs.object.dropdown(
-    label: "Candle interval",
-    options: _Step.values,
-    labelBuilder: (v) => v.label,
-    initialOption: _Step.hour,
-  );
-  return _TimeMarksDemo(
-    step: step,
-    initialSlotExtent: context.knobs.double.slider(
-      label: "Initial slot extent",
-      initialValue: 6,
-      min: 1,
-      max: 64,
-    ),
-    showWeights: context.knobs.boolean(
-      label: "Show weight in label",
-      initialValue: false,
-    ),
-    timeAxisPlacement: context.knobs.object.dropdown(
-      label: "Time axis placement",
-      options: TimeAxisPlacement.values,
-      labelBuilder: (v) => v.name,
-      initialOption: TimeAxisPlacement.bottom,
-    ),
-    valueAxisPlacement: context.knobs.object.dropdown(
-      label: "Value axis placement",
-      options: ValueAxisPlacement.values,
-      labelBuilder: (v) => v.name,
-      initialOption: ValueAxisPlacement.right,
-    ),
-  );
-}
-
-enum _Step {
-  minute("1 minute", Duration(minutes: 1)),
-  hour("1 hour", Duration(hours: 1)),
-  day("1 day", Duration(days: 1)),
-  week("1 week", Duration(days: 7));
-
-  const _Step(this.label, this.duration);
-
-  final String label;
-  final Duration duration;
-}
-
-class _TimeMarksDemo extends StatelessWidget {
-  const _TimeMarksDemo({
+class TimeMarksDemo extends StatelessWidget {
+  const TimeMarksDemo({
+    super.key,
     required this.step,
     required this.initialSlotExtent,
     required this.showWeights,
@@ -73,7 +37,7 @@ class _TimeMarksDemo extends StatelessWidget {
     required this.valueAxisPlacement,
   });
 
-  final _Step step;
+  final TimeMarksStep step;
   final double initialSlotExtent;
   final bool showWeights;
   final TimeAxisPlacement timeAxisPlacement;

@@ -5,41 +5,17 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 
 /// Financial events marked on a daily chart.
 ///
 /// Dividends, earnings and revenue releases appear as small icons just above
 /// the volume histogram, on the day they happened. Tap one to open a details
 /// card in the middle of the chart; close it with its button (or by tapping
-/// outside it, which a knob can switch off). Events that share a day stack,
+/// outside it, which an arg can switch off). Events that share a day stack,
 /// and icons that would overlap are hidden until the chart is zoomed in.
-@widgetbook.UseCase(name: "Events", type: InteractiveChart)
-Widget chartEventsUseCase(BuildContext context) => _ChartEventsDemo(
-  showDividends: context.knobs.boolean(
-    label: "Show dividends",
-    initialValue: true,
-  ),
-  showEarnings: context.knobs.boolean(
-    label: "Show earnings",
-    initialValue: true,
-  ),
-  showRevenue: context.knobs.boolean(label: "Show revenue", initialValue: true),
-  dismissOnBarrierTap: context.knobs.boolean(
-    label: "Dismiss on outside tap",
-    initialValue: true,
-  ),
-  initialSlotExtent: context.knobs.double.slider(
-    label: "Initial slot extent",
-    initialValue: 12,
-    min: 2,
-    max: 64,
-  ),
-);
-
-class _ChartEventsDemo extends StatelessWidget {
-  const _ChartEventsDemo({
+class EventsDemo extends StatelessWidget {
+  const EventsDemo({
+    super.key,
     required this.showDividends,
     required this.showEarnings,
     required this.showRevenue,

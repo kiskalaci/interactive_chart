@@ -168,6 +168,8 @@ class LineLayer<T> extends ChartLayer<T> {
               runs: content.runs,
               color: color,
               strokeWidth: strokeWidth,
+              isDense: ctx.slotExtent < 1,
+              devicePixelRatio: ctx.devicePixelRatio,
             ),
           ),
       ],

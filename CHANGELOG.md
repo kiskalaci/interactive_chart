@@ -4,6 +4,7 @@
 * Stopping a glide no longer rebuilds the layers.
 * A new bar at the end of a long series costs the same however long the series is.
 * Zoomed out past a pixel per slot, candles, OHLC bars, lines and histogram bars no longer read all their data again when the value extent changes or the view moves on.
+* In a browser, lines are drawn much faster when zoomed out past a pixel per slot.
 * Fixed zooming drifting away from the pointer when `minSlotExtent` or `maxSlotExtent` was changed after the chart was created. The limits are still read once.
 * `GridLayer.axis` draws only the horizontal or only the vertical grid lines. Null, the default, draws both.
 * **Breaking:** `CrosshairLayer` draws only its lines unless given label builders. `timeOf`, `timeFormatter`, `labelStyle` and `labelBackground` are removed.

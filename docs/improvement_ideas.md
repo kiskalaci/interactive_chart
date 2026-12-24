@@ -120,12 +120,20 @@ Still O(series): a zoom to a new slot gap right after a price update that comes
 as a new list, because every bar is mapped to see whether the times are the
 same. Comparing only a sample would avoid that, but could miss an edit.
 
-### 10. Draw lines more cheaply when zoomed far out
+### 10. Draw lines more cheaply when zoomed far out (✅ in browsers)
 
-At 0.05 px per slot, drawing takes 4 to 5 ms on every frame (macOS), more than
-building. A guess that has not been tested: the lines, with up to four points
-per pixel column and round joins that cannot be seen at that size. Try simpler
-joins below a pixel per slot, or one vertical stroke per column.
+In Chrome, outlining and filling a line with up to four points per pixel column
+took most of the frame: the stress test in the Widgetbook ran at 22 fps zoomed
+all the way out. There, `LinePainter` now draws such a line as triangles
+(`lib/src/painting/line_mesh.dart`), and it runs at 60.
+
+Tried in Chrome in the same view, frames per second: bevel or mitre joins 25,
+`drawRawPoints` 40, one filled shape around each column's range 38, the path in
+pieces of 32 segments 50, triangles 60.
+
+On macOS triangles do not help: rasterizing takes as long, and building the
+mesh for eight lines adds 2 ms to the UI thread, so other platforms keep the
+path. Not measured on phones. A translucent line is a path everywhere.
 
 ## Animations
 

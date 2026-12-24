@@ -85,6 +85,12 @@ List<List<Offset>> paintedLineRuns(WidgetTester tester) => [
       for (final run in p.runs) [for (final o in run) o.translate(dx, 0)],
 ];
 
+/// The painter of every line.
+List<LinePainter> paintedLines(WidgetTester tester) => [
+  for (final (p, _) in _painters(tester))
+    if (p is LinePainter) p,
+];
+
 /// The colour of every painted line.
 List<Color> paintedLineColors(WidgetTester tester) => [
   for (final (p, _) in _painters(tester))

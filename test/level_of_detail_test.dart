@@ -296,6 +296,19 @@ void main() {
       );
       expect(paintedLineRuns(tester), hasLength(2));
     });
+
+    for (final (slotExtent, dense) in [(0.5, true), (1.0, false)]) {
+      testWidgets("counts as ${dense ? "" : "not "}dense at $slotExtent px "
+          "per slot", (tester) async {
+        await _pump(
+          tester,
+          () => const [LineLayer<int>(valueOf: _wave)],
+          count: 2000,
+          slotExtent: slotExtent,
+        );
+        expect(paintedLines(tester).single.isDense, dense);
+      });
+    }
   });
 
   group("a new value extent repaints without reading the data again", () {

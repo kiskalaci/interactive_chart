@@ -7,8 +7,8 @@ import "package:interactive_chart/interactive_chart.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+
+enum _SeriesType { candles, ohlc, line }
 
 /// One chart that combines the library's main features:
 ///
@@ -17,103 +17,9 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 /// - a latest-price line and axis tag (`PriceTagLayer`),
 /// - a live subscription (10-second candles, one tick per second), and
 /// - pagination that loads older history as the user pans back in time.
-@widgetbook.UseCase(
-  name: "Chart (subscription + pagination)",
-  type: InteractiveChart,
-)
-Widget interactiveChartUseCase(BuildContext context) => _InteractiveChartDemo(
-  initialAnchor: context.knobs.object.dropdown(
-    label: "Initial anchor",
-    options: ChartAnchor.values,
-    labelBuilder: (v) => v.name,
-    initialOption: ChartAnchor.right,
-  ),
-  valueAxisPlacement: context.knobs.object.dropdown(
-    label: "Value axis placement",
-    options: ValueAxisPlacement.values,
-    labelBuilder: (v) => v.name,
-    initialOption: ValueAxisPlacement.right,
-  ),
-  timeAxisPlacement: context.knobs.object.dropdown(
-    label: "Time axis placement",
-    options: TimeAxisPlacement.values,
-    labelBuilder: (v) => v.name,
-    initialOption: TimeAxisPlacement.bottom,
-  ),
-  initialSlotExtent: context.knobs.double.slider(
-    label: "Initial slot extent",
-    initialValue: 8,
-    min: 1,
-    max: 64,
-  ),
-  // Below 1, zooming out merges the candles of each pixel column into one.
-  minSlotExtent: context.knobs.double.slider(
-    label: "Min slot extent",
-    initialValue: 1,
-    min: 0.05,
-    max: 1,
-  ),
-  showVolume: context.knobs.boolean(label: "Show volume", initialValue: true),
-  showMovingAverage: context.knobs.boolean(
-    label: "Show MA 20",
-    initialValue: true,
-  ),
-  showPriceTag: context.knobs.boolean(
-    label: "Show price tag",
-    initialValue: true,
-  ),
-  priceTagPrecision: context.knobs.int.slider(
-    label: "Price tag precision",
-    initialValue: 2,
-    min: 0,
-    max: 6,
-  ),
-  panEnabled: context.knobs.boolean(label: "Pan enabled", initialValue: true),
-  verticalPanThreshold: context.knobs.double.slider(
-    label: "Vertical pan threshold",
-    initialValue: 16,
-    min: 0,
-    max: 80,
-  ),
-  zoomEnabled: context.knobs.boolean(label: "Zoom enabled", initialValue: true),
-  crosshairEnabled: context.knobs.boolean(
-    label: "Crosshair enabled",
-    initialValue: true,
-  ),
-  snapTo: context.knobs.object.dropdown(
-    label: "Crosshair snaps to",
-    options: CrosshairSnapTo.values,
-    labelBuilder: (v) => v.name,
-    initialOption: CrosshairSnapTo.snap,
-  ),
-  lineStyle: context.knobs.object.dropdown(
-    label: "Crosshair line",
-    options: CrosshairLineStyle.values,
-    labelBuilder: (v) => v.name,
-    initialOption: CrosshairLineStyle.solid,
-  ),
-  dashLength: context.knobs.double.slider(
-    label: "Dash length",
-    initialValue: 4,
-    min: 1,
-    max: 16,
-  ),
-  dashGap: context.knobs.double.slider(
-    label: "Dash gap",
-    initialValue: 3,
-    max: 16,
-  ),
-  labelRadius: context.knobs.double.slider(
-    label: "Crosshair label radius",
-    initialValue: 0,
-    max: 12,
-  ),
-);
-
-enum _SeriesType { candles, ohlc, line }
-
-class _InteractiveChartDemo extends StatefulWidget {
-  const _InteractiveChartDemo({
+class ChartDemo extends StatefulWidget {
+  const ChartDemo({
+    super.key,
     required this.initialAnchor,
     required this.valueAxisPlacement,
     required this.timeAxisPlacement,
@@ -154,10 +60,10 @@ class _InteractiveChartDemo extends StatefulWidget {
   final double labelRadius;
 
   @override
-  State<_InteractiveChartDemo> createState() => _InteractiveChartDemoState();
+  State<ChartDemo> createState() => _ChartDemoState();
 }
 
-class _InteractiveChartDemoState extends State<_InteractiveChartDemo> {
+class _ChartDemoState extends State<ChartDemo> {
   BorderRadius get _labelRadius =>
       BorderRadius.all(Radius.circular(widget.labelRadius));
 

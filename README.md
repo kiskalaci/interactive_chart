@@ -19,8 +19,10 @@ flutter pub get
 flutter run -d chrome
 ```
 
-After adding or changing use cases, regenerate with
-`dart run build_runner build -d`.
+It uses the beta of Widgetbook 4. Each demo is a widget in `lib/demos/`, with a
+`.stories.dart` file next to it that lists its args. After changing a stories
+file or the constructor of a demo, regenerate with
+`dart run build_runner build`.
 
 ## Tests
 
