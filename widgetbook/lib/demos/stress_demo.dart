@@ -10,8 +10,8 @@ import "package:interactive_chart_widgetbook/stress/stress_market.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
 import "package:intl/intl.dart";
 import "package:material_ui/material_ui.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+
+final _count = NumberFormat.decimalPattern("en");
 
 /// Everything at once, with the frame times on screen: up to a million
 /// one-second candles, volume, a rainbow of moving averages, a feed that
@@ -19,35 +19,9 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 /// and out. Touching or scrolling the chart takes over from the autopilot.
 ///
 /// Only a profile or release build shows what the chart can do.
-@widgetbook.UseCase(name: "Stress test (performance)", type: InteractiveChart)
-Widget stressUseCase(BuildContext context) => _StressDemo(
-  candleCount: context.knobs.object.dropdown(
-    label: "Candles",
-    options: const [1000000, 250000, 50000, 5000],
-    labelBuilder: _count.format,
-    initialOption: 1000000,
-  ),
-  averages: context.knobs.int.slider(
-    label: "Moving averages",
-    initialValue: 8,
-    max: 16,
-  ),
-  ticksPerSecond: context.knobs.int.slider(
-    label: "Price updates per second",
-    initialValue: 500,
-    max: 5000,
-  ),
-  barsPerSecond: context.knobs.int.slider(
-    label: "New candles per second",
-    initialValue: 10,
-    max: 120,
-  ),
-);
-
-final _count = NumberFormat.decimalPattern("en");
-
-class _StressDemo extends StatefulWidget {
-  const _StressDemo({
+class StressDemo extends StatefulWidget {
+  const StressDemo({
+    super.key,
     required this.candleCount,
     required this.averages,
     required this.ticksPerSecond,
@@ -60,10 +34,10 @@ class _StressDemo extends StatefulWidget {
   final int barsPerSecond;
 
   @override
-  State<_StressDemo> createState() => _StressDemoState();
+  State<StressDemo> createState() => _StressDemoState();
 }
 
-class _StressDemoState extends State<_StressDemo>
+class _StressDemoState extends State<StressDemo>
     with SingleTickerProviderStateMixin {
   /// Zoomed all the way out, twenty candles share a pixel column.
   static const _minSlotExtent = 0.05;

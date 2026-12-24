@@ -1,0 +1,7 @@
+targets:
+  $default:
+    builders:
+      # Reports usage to Widgetbook on every run outside CI: a hash of the git
+      # email, the package name and the GitHub account.
+      widgetbook:telemetry:
+        enabled: false

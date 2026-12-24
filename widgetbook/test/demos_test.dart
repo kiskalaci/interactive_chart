@@ -1,52 +1,28 @@
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/interactive_chart.dart";
-import "package:interactive_chart_widgetbook/main.directories.g.dart";
+import "package:interactive_chart_widgetbook/demos/intraday_demo.dart";
+import "package:interactive_chart_widgetbook/demos/stress_demo.dart";
 import "package:intl/intl.dart";
 import "package:material_ui/material_ui.dart";
-import "package:widgetbook/widgetbook.dart";
 
-/// Opens the use case called [name] in the real Widgetbook, with [knobs] set
-/// through the URL.
-Future<void> open(
-  WidgetTester tester,
-  String name, {
-  Map<String, String> knobs = const {},
-}) async {
-  final path = "InteractiveChart/$name".replaceAll(" ", "-").toLowerCase();
-  final group = knobs.entries
-      .map((e) => "${Uri.encodeComponent(e.key)}:${e.value}")
-      .join(",");
-  final route = Uri(
-    path: "/",
-    queryParameters: {"path": path, "knobs": "{$group}"},
-  );
+/// Shows [demo] on a desktop-sized screen.
+Future<void> open(WidgetTester tester, Widget demo) async {
   tester.view
     ..physicalSize = const Size(1600, 1000)
     ..devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(
-    Widgetbook.material(
-      directories: directories,
-      initialRoute: "$route",
-      addons: [
-        ThemeAddon<ThemeData>(
-          themes: [WidgetbookTheme(name: "Light", data: ThemeData.light())],
-          themeBuilder: (context, theme, child) => Theme(
-            data: theme,
-            child: Material(child: child),
-          ),
-        ),
-      ],
-    ),
-  );
-  await tester.pump();
+  await tester.pumpWidget(MaterialApp(home: Material(child: demo)));
   await tester.pump();
 }
 
 void main() {
   group("Stress test", () {
-    const name = "Stress test (performance)";
-    const small = {"Candles": "5%2C000"};
+    const demo = StressDemo(
+      candleCount: 5000,
+      averages: 8,
+      ticksPerSecond: 500,
+      barsPerSecond: 10,
+    );
 
     InteractiveChart<int> chart(WidgetTester tester) =>
         tester.widget(find.byType(InteractiveChart<int>));
@@ -54,7 +30,7 @@ void main() {
     testWidgets("the feed adds candles and the autopilot zooms out", (
       tester,
     ) async {
-      await open(tester, name, knobs: small);
+      await open(tester, demo);
       final length = chart(tester).data.length;
       final zoom = chart(tester).controller!.slotExtent;
       for (var i = 0; i < 60; i++) {
@@ -68,7 +44,7 @@ void main() {
     testWidgets("touching the chart takes over from the autopilot", (
       tester,
     ) async {
-      await open(tester, name, knobs: small);
+      await open(tester, demo);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.tap(find.byType(InteractiveChart<int>));
       await tester.pump();
@@ -81,7 +57,7 @@ void main() {
     });
 
     testWidgets("pausing the feed stops the data", (tester) async {
-      await open(tester, name, knobs: small);
+      await open(tester, demo);
       await tester.tap(find.text("Pause feed"));
       await tester.pump();
       final length = chart(tester).data.length;
@@ -93,15 +69,16 @@ void main() {
   });
 
   group("Intraday", () {
-    const name = "Intraday (live, 5 minutes)";
-
     testWidgets("shows a session of 5-minute candles that fills up", (
       tester,
     ) async {
       await open(
         tester,
-        name,
-        knobs: const {"Market seconds per real second": "300"},
+        const IntradayDemo(
+          secondsPerTick: 300,
+          series: IntradaySeries.candles,
+          showVolume: true,
+        ),
       );
       InteractiveChart<Object?> chart() =>
           tester.widget(find.byWidgetPredicate((w) => w is InteractiveChart));

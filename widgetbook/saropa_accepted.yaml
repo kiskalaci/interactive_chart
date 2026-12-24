@@ -4,6 +4,6 @@
 version: 1
 accepted:
   - rule: require_ios_accessibility_large_text
-    file: "lib/widgets/events_widgetbook.dart"
+    file: "lib/demos/events_demo.dart"
     kind: accepted
     reason: "Ignored"

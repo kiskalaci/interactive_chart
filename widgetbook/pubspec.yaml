@@ -13,15 +13,14 @@ dependencies:
     path: ../
   intl: ^0.20.3
   material_ui: ^1.11.0
-  widgetbook: ^3.25.0
-  widgetbook_annotation: ^3.11.0
+  # Exact, as each beta may bring breaking changes.
+  widgetbook: 4.0.0-beta.16
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  widgetbook_generator: ^3.24.0
-  build_runner: ^2.16.1
+  build_runner: ^2.17.2
 
 flutter:
   uses-material-design: true

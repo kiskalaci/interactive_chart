@@ -370,19 +370,24 @@ building all of §1–16 is a multi-milestone effort (see requirements.md §14):
 
 ## Widgetbook demo
 
-The main use case, **"Interactive chart"** (`widgetbook/lib/widgets/`),
+The demos are stories of Widgetbook 4 (beta): a widget in
+`widgetbook/lib/demos/` and a `.stories.dart` file next to it with the args that
+can be changed in the app. `test/widgetbook_test.dart` opens every story on a
+desktop and a phone and saves pictures in `build/.widgetbook/`.
+
+The main one, **"Chart (subscription + pagination)"** (`chart_demo.dart`),
 combines:
 
 - a Candles / Line toggle (the Line series carries a `PulsingDot` via
   `latestPointBuilder`);
-- volume histogram and 20-period moving-average layers, each switched by a
-  knob (`Show volume`, `Show MA 20`);
-- a latest-price line and axis tag (`PriceTagLayer`), with knobs for visibility
+- volume histogram and 20-period moving-average layers, each switched by an
+  arg (`Show volume`, `Show MA 20`);
+- a latest-price line and axis tag (`PriceTagLayer`), with args for visibility
   and precision (`Show price tag`, `Price tag precision`);
 - financial events (`EventLayer`): dividend, earnings and revenue icons above
   the volume histogram, one or more per day the data covers (today gets all
   three, so they stack; earlier days get one, so the layer's overlap hiding
-  shows when zoomed out). Tapping one opens the details card. Knobs show or
+  shows when zoomed out). Tapping one opens the details card. Args show or
   hide each kind and switch off dismissing the card by tapping outside it;
 - a live subscription: 10-second candles, one tick per second, updating the
   forming candle in place and appending a new one when the clock enters a
@@ -392,25 +397,25 @@ combines:
   up to 10 pages, with a 600 ms simulated fetch and a small bright-green
   spinner in the top-left of the chart area (below the time axis when that
   axis is on top);
-- a Light/Dark theme toggle (`MaterialThemeAddon`); chart colours come from
+- a Light/Dark theme toggle (`ThemeAddon`); chart colours come from
   `ColorPalette` and follow the theme;
-- knobs for initial anchor, axis placements, initial slot extent, pan, zoom
+- args for initial anchor, axis placements, initial slot extent, pan, zoom
   and crosshair.
 
-A second use case, **"Chart events"** (`events_widgetbook.dart`), shows
+A second one, **"Events"** (`events_demo.dart`), shows
 `EventLayer` on its own: a daily chart with quarterly dividend, earnings and
 revenue events (earnings and revenue share a day, to show stacking) above the
-volume histogram, with a knob per kind, one for dismissing the card by tapping
+volume histogram, with an arg per kind, one for dismissing the card by tapping
 outside it, and one for the initial slot extent. Zoom out to see overlapping
 icons hide.
 
-**"Intraday (live, 5 minutes)"** (`intraday_widgetbook.dart`) shows one trading
+**"Intraday (live, 5 minutes)"** (`intraday_demo.dart`) shows one trading
 session, 09:30 to 16:00, in 5-minute candles. The session always fills the
 width, with panning and zooming off, and candles arrive from left to right. The
-feed runs on a simulated clock (a knob sets how fast) and starts the session
+feed runs on a simulated clock (an arg sets how fast) and starts the session
 over at the close.
 
-**"Stress test (performance)"** (`stress_widgetbook.dart`) puts load on
+**"Stress test (performance)"** (`stress_demo.dart`) puts load on
 everything at once: up to a million one-second candles, volume, up to 16 moving
 averages, a feed that changes the data on every frame, and an autopilot that
 keeps zooming between 0.05 and 24 px per candle until the chart is touched. The
@@ -424,7 +429,7 @@ flutter run --profile -d macos
 ```
 
 Measured on a Mac (macOS, profile, 60 Hz, 1440x809 window) with the default
-knobs over one 16 s autopilot round, in two runs: 60 fps, UI thread 4.2 and
+args over one 16 s autopilot round, in two runs: 60 fps, UI thread 4.2 and
 4.4 ms on average, 8.1 and 8.0 ms at the 90th percentile, 19 and 31 ms at
 worst; raster thread 2.2 and 2.3 ms on average, 4.5 and 4.6 ms at worst.
 Opening it takes about 0.4 s.
@@ -434,11 +439,11 @@ this size: given a new list of the same length, the chart reads every time in
 it at the next zoom step, to find out whether they are the same. With a new
 list per price update, a run in an 800x600 window had frames of up to 55 ms.
 
-Known limitation: Widgetbook keys each use case by its URI, which encodes the
-knob values, so **changing any knob (or the theme) disposes and recreates the
-whole use case**. The generated candles, loaded pages, feed timer, zoom and
-scroll all reset. Keeping them would need the demo state held outside the
-widget tree (and the chart's viewport saved and restored).
+Known limitation: **changing any arg disposes and recreates the whole demo**.
+Widgetbook does so on purpose, as a widget may read an arg only once. The
+generated candles, loaded pages, feed timer, zoom and scroll all reset. A story
+can keep them with its own `setup`, for args that the demo applies while it
+runs. Switching the theme keeps everything.
 
 ## Verified
 
@@ -996,7 +1001,7 @@ still exercises every feature; it doesn't replace the automated cases above.
 | TC-DEMO-03 | Pan to the left edge | Spinner shows top-left, one page loads, view does not jump; stops after 10 pages | M | P1 |
 | TC-DEMO-04 | Pause, wait 30 s, resume | Missed bars filled flat; cadence stays 10 s | M | P1 |
 | TC-DEMO-05 | Zoom in, then "Jump to latest" | Zoom resets to the initial slot extent and the view shows the newest bar | M | P1 |
-| TC-DEMO-06 | Each knob, and the theme toggle | Applies (use case is recreated, by design of Widgetbook) | M | P2 |
+| TC-DEMO-06 | Each arg, and the theme toggle | Applies (an arg recreates the demo, by design of Widgetbook; the theme does not) | M | P2 |
 | TC-DEMO-07 | Open "Stress test (performance)" in a profile build | Autopilot zooms in and out; the frame graph stays mostly green; touching the chart stops the autopilot | M | P2 |
 | TC-DEMO-08 | Open "Intraday (live, 5 minutes)", speed at 300 | Candles fill the session from left to right; it starts over after 16:00 | M | P2 |
 

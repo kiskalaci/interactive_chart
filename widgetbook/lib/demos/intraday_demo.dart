@@ -7,8 +7,8 @@ import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:intl/intl.dart";
 import "package:material_ui/material_ui.dart";
-import "package:widgetbook/widgetbook.dart";
-import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
+
+enum IntradaySeries { candles, line }
 
 /// One trading day in 5-minute candles, with a live subscription.
 ///
@@ -16,41 +16,23 @@ import "package:widgetbook_annotation/widgetbook_annotation.dart" as widgetbook;
 /// neither scrolls nor zooms, and candles arrive from left to right. The feed
 /// runs on a simulated clock, one tick per second, so a new candle does not
 /// take five real minutes. At the close the next session starts over.
-@widgetbook.UseCase(name: "Intraday (live, 5 minutes)", type: InteractiveChart)
-Widget intradayUseCase(BuildContext context) => _IntradayDemo(
-  secondsPerTick: context.knobs.int.slider(
-    label: "Market seconds per real second",
-    initialValue: 15,
-    min: 1,
-    max: 300,
-  ),
-  series: context.knobs.object.dropdown(
-    label: "Series",
-    options: _Series.values,
-    labelBuilder: (v) => v.name,
-    initialOption: _Series.candles,
-  ),
-  showVolume: context.knobs.boolean(label: "Show volume", initialValue: true),
-);
-
-enum _Series { candles, line }
-
-class _IntradayDemo extends StatefulWidget {
-  const _IntradayDemo({
+class IntradayDemo extends StatefulWidget {
+  const IntradayDemo({
+    super.key,
     required this.secondsPerTick,
     required this.series,
     required this.showVolume,
   });
 
   final int secondsPerTick;
-  final _Series series;
+  final IntradaySeries series;
   final bool showVolume;
 
   @override
-  State<_IntradayDemo> createState() => _IntradayDemoState();
+  State<IntradayDemo> createState() => _IntradayDemoState();
 }
 
-class _IntradayDemoState extends State<_IntradayDemo> {
+class _IntradayDemoState extends State<IntradayDemo> {
   static const _candle = Duration(minutes: 5);
   static const _session = Duration(hours: 6, minutes: 30);
 
@@ -155,14 +137,14 @@ class _IntradayDemoState extends State<_IntradayDemo> {
 
   ChartLayer<Candle> _seriesLayer(ColorPalette colors) =>
       switch (widget.series) {
-        _Series.candles => CandleLayer<Candle>(
+        IntradaySeries.candles => CandleLayer<Candle>(
           openOf: (c) => c.open,
           highOf: (c) => c.high,
           lowOf: (c) => c.low,
           closeOf: (c) => c.close,
           colorOf: (c) => c.close >= c.open ? colors.green : colors.red,
         ),
-        _Series.line => LineLayer<Candle>(
+        IntradaySeries.line => LineLayer<Candle>(
           valueOf: (c) => c.close,
           color: colors.blue,
           fill: true,
