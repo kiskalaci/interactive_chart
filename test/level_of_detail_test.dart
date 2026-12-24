@@ -18,6 +18,13 @@ final _chartFinder = find.byType(InteractiveChart<int>);
 /// A deterministic, jumpy series.
 double _wave(int i) => 100 + ((i * 7919) % 1000) / 10 + (i % 37);
 
+/// The y of every candle or line point that is painted.
+List<double> _paintedYs(WidgetTester tester) => [
+  for (final c in paintedCandles(tester)) c.wick.top,
+  for (final run in paintedLineRuns(tester))
+    for (final point in run) point.dy,
+];
+
 /// The column (content pixel) slot [i] falls in.
 int _column(int i, double slotExtent) => (i * slotExtent).floor();
 
@@ -288,6 +295,69 @@ void main() {
         count: 400,
       );
       expect(paintedLineRuns(tester), hasLength(2));
+    });
+  });
+
+  group("a new value extent repaints without reading the data again", () {
+    for (final (name, layer)
+        in <(String, ChartLayer<int> Function(double Function(int)))>[
+          (
+            "candles",
+            (read) => CandleLayer<int>(
+              openOf: read,
+              highOf: read,
+              lowOf: read,
+              closeOf: read,
+            ),
+          ),
+          ("a line", (read) => LineLayer<int>(valueOf: read)),
+        ]) {
+      testWidgets(name, (tester) async {
+        var reads = 0;
+        final drawn = layer((i) {
+          reads++;
+          return _wave(i);
+        });
+        final h = await _pump(tester, () => [drawn], count: 40000);
+        // Off, so that the extent changes here do not ask the layer for one.
+        h.controller.setAutoscale(false);
+        await tester.pumpAndSettle();
+
+        reads = 0;
+        final before = _paintedYs(tester);
+        h.ctx.zoomValueExtent(0.5, 100);
+        await tester.pump();
+        expect(_paintedYs(tester), isNot(before));
+        expect(reads, 0);
+
+        // New data, or data edited in place, is read again.
+        await tester.pumpWidget(h.app(intSeries(0, 40000)));
+        expect(reads, greaterThan(0));
+      });
+    }
+
+    testWidgets("histogram bars, scaled to another maximum", (tester) async {
+      var reads = 0;
+      final h = await _pump(
+        tester,
+        () => [
+          HistogramLayer<int>(
+            // One tall bar, which scales down all others while in view.
+            valueOf: (i) {
+              reads++;
+              return i == 100 ? 500 : 10;
+            },
+          ),
+        ],
+        count: 40000,
+      );
+      final shortBar = paintedBars(tester).last.height;
+      reads = 0;
+      h.ctx.panBy(30); // slot 100 is at 25 px
+      await tester.pump();
+      expect(paintedBars(tester).last.height, closeTo(shortBar * 50, 1e-6));
+      // The visible maximum is read from cached blocks but for the edges.
+      expect(reads, lessThan(3 * 256));
     });
   });
 

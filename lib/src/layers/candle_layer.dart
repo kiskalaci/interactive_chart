@@ -53,6 +53,7 @@ class CandleLayer<T> extends OhlcSeriesLayer<T, CandleShape> {
   CandleShape shapeFor({
     required InteractiveChartContext ctx,
     required OhlcItem<T> item,
+    required double x,
   }) {
     final bodyWidth = ctx.slotExtent < 2
         ? 1.0
@@ -68,13 +69,13 @@ class CandleLayer<T> extends OhlcSeriesLayer<T, CandleShape> {
           (item.close >= item.open ? defaultUpColor : defaultDownColor),
       stemColor: colorOfStem?.call(item.datum) ?? defaultStemColor,
       wick: Rect.fromLTWH(
-        item.x - 0.5,
+        x - 0.5,
         yHigh,
         1,
         math.max(0, ctx.yOf(item.low) - yHigh),
       ),
       body: Rect.fromLTWH(
-        item.x - bodyWidth / 2,
+        x - bodyWidth / 2,
         math.min(yOpen, yClose),
         bodyWidth,
         math.max(1, (yOpen - yClose).abs()),

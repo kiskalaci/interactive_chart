@@ -5,6 +5,7 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
+import "package:interactive_chart/src/painting/column_blocks.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -140,21 +141,13 @@ class LineLayer<T> extends ChartLayer<T> {
         fillTop,
         fillBottom,
       ),
-      compute: (start, end) => ctx.slotExtent < 1
-          ? _columnLine(
-              ctx: ctx,
-              data: data,
-              start: start,
-              end: end,
-              withTargets: interactive,
-            )
-          : _line(
-              ctx: ctx,
-              data: data,
-              start: start,
-              end: end,
-              withTargets: interactive,
-            ),
+      compute: (start, end) => _line(
+        ctx: ctx,
+        data: data,
+        start: start,
+        end: end,
+        withTargets: interactive,
+      ),
       paintersOf: (content) => [
         if (fillTop != null && content.runs.isNotEmpty)
           (
@@ -224,6 +217,12 @@ class LineLayer<T> extends ChartLayer<T> {
   /// The gap-free runs of points in `[start, end)`, in viewport coordinates at
   /// the current scroll offset, and with [withTargets] each point's hit
   /// square and index.
+  ///
+  /// Below a pixel per slot (level of detail): per pixel column of content,
+  /// only the first, lowest, highest and last point, in index order. The
+  /// stroke through them covers the same pixels as one through every point,
+  /// at a few points per pixel however far out the view is zoomed. A column
+  /// with no finite value breaks the line; a gap inside a column does not.
   _Line _line({
     required InteractiveChartContext ctx,
     required List<T> data,
@@ -235,13 +234,9 @@ class LineLayer<T> extends ChartLayer<T> {
     final targetIndices = <int>[];
     final runs = <List<Offset>>[];
     var inRun = false;
-    for (var i = start; i < end && i < data.length; i++) {
-      final v = valueOf(data[i]);
-      if (v.isNaN || v.isInfinite) {
-        inRun = false;
-        continue;
-      }
-      final point = Offset(ctx.xOf(i), ctx.yOf(v));
+
+    void add(int index, double value) {
+      final point = Offset(ctx.xOf(index), ctx.yOf(value));
       if (inRun) {
         runs.lastOrNull?.add(point);
       } else {
@@ -256,96 +251,74 @@ class LineLayer<T> extends ChartLayer<T> {
             height: pointHitSize,
           ),
         );
-        targetIndices.add(i);
+        targetIndices.add(index);
+      }
+    }
+
+    if (ctx.slotExtent < 1) {
+      final columns = ctx
+          .cached(
+            (this, #columns),
+            () => ColumnBlocks<List<_Point>>(
+              slotCount: data.length,
+              summarize: (a, b) => _columnOf(data: data, start: a, end: b),
+            ),
+          )
+          .over(start: start, end: end, slotExtent: ctx.slotExtent);
+      for (final points in columns) {
+        if (points == null) {
+          inRun = false;
+          continue;
+        }
+        for (final (index, value) in points) {
+          add(index, value);
+        }
+      }
+    } else {
+      for (var i = start; i < end && i < data.length; i++) {
+        final v = valueOf(data[i]);
+        if (v.isNaN || v.isInfinite) {
+          inRun = false;
+        } else {
+          add(i, v);
+        }
       }
     }
     return (runs: runs, targets: targets, targetIndices: targetIndices);
   }
 
-  /// Below a pixel per slot (level of detail): per pixel column of content,
-  /// only the first, lowest, highest and last point, in index order. The
-  /// stroke through them covers the same pixels as one through every point,
-  /// at a few points per pixel however far out the view is zoomed. A column
-  /// with no finite value breaks the line; a gap inside a column does not.
-  _Line _columnLine({
-    required InteractiveChartContext ctx,
+  /// The first, lowest, highest and last finite point of `[start, end)`, in
+  /// index order and each once, or null if there is none.
+  List<_Point>? _columnOf({
     required List<T> data,
     required int start,
     required int end,
-    required bool withTargets,
   }) {
-    final targets = <Rect>[];
-    final targetIndices = <int>[];
-    final runs = <List<Offset>>[];
-    var inRun = false;
-
-    int? column;
-    var any = false;
-    var first = 0, last = 0, low = 0, high = 0;
-    var lowV = 0.0, highV = 0.0;
-
-    void flush() {
-      if (column == null) {
-        return;
-      }
-      if (!any) {
-        inRun = false;
-        return;
-      }
-      final picked = {first, low, high, last}.toList()..sort();
-      for (final i in picked) {
-        final point = Offset(ctx.xOf(i), ctx.yOf(valueOf(data[i])));
-        if (inRun) {
-          runs.lastOrNull?.add(point);
-        } else {
-          runs.add([point]);
-          inRun = true;
-        }
-        if (withTargets) {
-          targets.add(
-            Rect.fromCenter(
-              center: point,
-              width: pointHitSize,
-              height: pointHitSize,
-            ),
-          );
-          targetIndices.add(i);
-        }
-      }
-    }
-
-    for (var i = start; i < end && i < data.length; i++) {
-      final col = (i * ctx.slotExtent).floor();
-      if (col != column) {
-        flush();
-        column = col;
-        any = false;
-      }
+    _Point? first, low, high, last;
+    for (var i = start; i < end; i++) {
       final v = valueOf(data[i]);
       if (v.isNaN || v.isInfinite) {
         continue;
       }
-      if (!any) {
-        any = true;
-        first = i;
-        low = i;
-        high = i;
-        lowV = v;
-        highV = v;
-      } else {
-        if (v < lowV) {
-          low = i;
-          lowV = v;
-        }
-        if (v > highV) {
-          high = i;
-          highV = v;
-        }
+      last = (i, v);
+      first ??= last;
+      if (low == null || v < low.$2) {
+        low = last;
       }
-      last = i;
+      if (high == null || v > high.$2) {
+        high = last;
+      }
     }
-    flush();
-    return (runs: runs, targets: targets, targetIndices: targetIndices);
+    if (first == null || low == null || high == null || last == null) {
+      return null;
+    }
+    final (lower, upper) = low.$1 < high.$1 ? (low, high) : (high, low);
+    return [
+      first,
+      if (lower.$1 != first.$1) lower,
+      if (upper.$1 != lower.$1) upper,
+      if (last.$1 != upper.$1) last,
+    ];
   }
 
   Widget? _latestPointMarker(InteractiveChartContext ctx, List<T> data) {
@@ -437,6 +410,9 @@ class _AreaFillPainter extends CustomPainter {
       old.topOpacity != topOpacity ||
       old.bottomOpacity != bottomOpacity;
 }
+
+/// The index and value of a point.
+typedef _Point = (int, double);
 
 /// A [LineLayer]'s computed content: its runs of points, and the points' hit
 /// squares and indices when the layer has callbacks.
