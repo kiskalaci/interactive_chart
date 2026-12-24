@@ -17,9 +17,13 @@ import "package:interactive_chart_benchmark/bar.dart";
 ///       --driver=test_driver/perf_driver.dart \
 ///       --target=integration_test/perf_test.dart -d macos
 ///
-/// Results land in `build/perf/`.
+/// Results land in `build/perf/`. `--dart-define=PERF_ONLY=pan_1000,hover_50000`
+/// runs only those scenarios.
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  const only = String.fromEnvironment("PERF_ONLY");
+  bool skipped(String key) => only != "" && !only.split(",").contains(key);
 
   List<Bar> series(int count) => generateBars(count);
 
@@ -143,7 +147,7 @@ void main() {
       await tester.pumpWidget(chart(series(count)));
       await tester.pumpAndSettle();
       await trace(tester, "pan_$count", () => panBackAndForth(tester));
-    });
+    }, skip: skipped("pan_$count"));
   }
 
   testWidgets("pinch zoom, 50000 candles", (tester) async {
@@ -170,7 +174,7 @@ void main() {
       await pinch(40, 200);
       await pinch(200, 40);
     });
-  });
+  }, skip: skipped("pinch_50000"));
 
   testWidgets("TC-PERF-03 fully zoomed out, 50000 candles", (tester) async {
     await tester.pumpWidget(
@@ -178,7 +182,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     await trace(tester, "zoomed_out_50000", () => panBackAndForth(tester));
-  });
+  }, skip: skipped("zoomed_out_50000"));
 
   testWidgets("TC-PERF-04 crosshair hover, 50000 candles", (tester) async {
     await tester.pumpWidget(chart(series(50000)));
@@ -198,7 +202,7 @@ void main() {
       }
     });
     await mouse.removePointer();
-  });
+  }, skip: skipped("hover_50000"));
 
   testWidgets("TC-PERF-05 live feed, 10000 candles", (tester) async {
     final feed = LiveFeed(series(10000));
@@ -214,7 +218,24 @@ void main() {
         await tester.pump(const Duration(milliseconds: 100));
       }
     });
-  });
+  }, skip: skipped("live_10000"));
+
+  testWidgets("live feed with a new bar each time, 100000 candles", (
+    tester,
+  ) async {
+    const step = Duration(seconds: 1);
+    final feed = LiveFeed(generateBars(100000, step: step), step: step);
+    await tester.pumpWidget(feed.app(chart));
+    await tester.pumpAndSettle();
+
+    // Shows what a new bar costs on a long series: every frame has one.
+    await trace(tester, "append_100000", () async {
+      for (var bar = 0; bar < 100; bar++) {
+        feed.tick(newBar: true);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    });
+  }, skip: skipped("append_100000"));
 
   // A high-frequency crypto chart: one-second bars, 100k of them (a day and
   // a bit), a live price updating many times a second, and a user who keeps
@@ -308,7 +329,7 @@ void main() {
       }
 
       await trace(tester, key, session);
-    });
+    }, skip: skipped(key));
   }
 }
 
