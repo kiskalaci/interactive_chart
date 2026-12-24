@@ -185,6 +185,12 @@ class InteractiveChartContext extends ChangeNotifier {
     _recomputeVisibleRange();
   }
 
+  /// How many slots were inserted before the first one so far. A gesture in
+  /// progress uses it to follow the content it started on, whose index grows
+  /// when older data lands.
+  int get prependedSlots => _prependedSlots;
+  int _prependedSlots = 0;
+
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
   /// visible candles stay exactly where they were.
@@ -199,6 +205,7 @@ class InteractiveChartContext extends ChangeNotifier {
     }
     if (_initialAnchorApplied && prepended > 0) {
       _scrollOffset += prepended * _slotExtent;
+      _prependedSlots += prepended;
     }
     _applyInitialAnchorIfNeeded();
     _clampScroll();
@@ -229,11 +236,26 @@ class InteractiveChartContext extends ChangeNotifier {
   void setSlotExtentAndScroll(double newSlotExtent, double newScrollOffset) {
     _pin = null;
     _jumps++;
-    _slotExtent = newSlotExtent.clamp(minSlotExtent, maxSlotExtent);
+    _slotExtent = clampSlotExtent(newSlotExtent);
     _scrollOffset = newScrollOffset;
     _clampScroll();
     _recomputeVisibleRange();
     _notifyView();
+  }
+
+  /// [extent] within the zoom limits.
+  double clampSlotExtent(double extent) =>
+      extent.clamp(minSlotExtent, maxSlotExtent);
+
+  /// Zooms x by [factor], keeping the content under the viewport x [focalX]
+  /// where it is. `factor > 1` widens the slots (zoom in).
+  void zoomAt(double focalX, double factor) {
+    final indexAtFocal = fractionalIndexAtViewportX(focalX);
+    final newSlotExtent = clampSlotExtent(_slotExtent * factor);
+    setSlotExtentAndScroll(
+      newSlotExtent,
+      indexAtFocal * newSlotExtent - focalX,
+    );
   }
 
   void panBy(double deltaContentPx) {

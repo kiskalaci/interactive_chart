@@ -3,6 +3,7 @@
 // pinch drop frames (see docs/poc_notes.md).
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/interactive_chart.dart";
+import "package:interactive_chart/src/time_axis/time_tick_cache.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
 import "support/chart_harness.dart";
@@ -61,6 +62,26 @@ void main() {
         [for (final m in a) (m.index, m.weight, m.projected)],
       );
     }
+  });
+
+  test("a new timeOf closure on every call is not a change", () {
+    // Callers often write the closure inline, so it is new on each build.
+    var calls = 0;
+    final cache = TimeTickCache<int>();
+    final data = intSeries(0, 1000);
+    List<TickMark> marks() => cache.marksFor(
+      data: data,
+      timeOf: (i) {
+        calls++;
+        return minuteTime(i);
+      },
+      slotExtent: 8,
+      projectedSlotCount: 20,
+    );
+    final first = marks();
+    final afterFirst = calls;
+    expect(marks(), same(first));
+    expect(calls, afterFirst);
   });
 
   test("the slot gap decides the marks", () {
@@ -141,6 +162,26 @@ void main() {
     await tester.pumpAndSettle();
     final after = h.ctx.timeTicks.map((m) => m.time).toList();
     expect(after.first, isNot(before.first));
+  });
+
+  testWidgets("the marks come back when emptied data is filled again", (
+    tester,
+  ) async {
+    useLargeSurface(tester);
+    final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+    await tester.pumpWidget(h.app(intSeries(0, 300)));
+    await tester.pumpAndSettle();
+    final before = h.ctx.timeTicks.map((m) => m.index).toList();
+    expect(before, isNotEmpty);
+
+    // Cleared and loaded again at the same zoom and length, as an app does
+    // when it switches to another symbol.
+    await tester.pumpWidget(h.app(const []));
+    await tester.pumpAndSettle();
+    expect(h.ctx.timeTicks, isEmpty);
+    await tester.pumpWidget(h.app(intSeries(0, 300)));
+    await tester.pumpAndSettle();
+    expect(h.ctx.timeTicks.map((m) => m.index), before);
   });
 
   group("appending bars", () {

@@ -54,6 +54,37 @@ Widget _chart({
   ),
 );
 
+/// Zooms in at [focalX], well past the limit of 20 px per slot.
+Future<void> _wheelZoomIn(WidgetTester tester, double focalX) async {
+  final at = tester.getTopLeft(_chartFinder) + Offset(focalX, 100);
+  final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(at);
+  await tester.sendEventToBinding(pointer.scroll(const Offset(0, -5000)));
+  await tester.pump();
+}
+
+/// The same, with two fingers around [focalX].
+Future<void> _pinchZoomIn(WidgetTester tester, double focalX) async {
+  final at = tester.getTopLeft(_chartFinder) + Offset(focalX, 100);
+  final a = await tester.startGesture(at - const Offset(20, 0), pointer: 1);
+  final b = await tester.startGesture(at + const Offset(20, 0), pointer: 2);
+  for (var span = 20.0; span <= 140; span += 10) {
+    await a.moveTo(at - Offset(span, 0));
+    await b.moveTo(at + Offset(span, 0));
+    await tester.pump();
+  }
+  await a.up();
+  await b.up();
+  await tester.pumpAndSettle();
+}
+
+/// The same, by scrolling over the time axis.
+Future<void> _timeAxisZoomIn(WidgetTester tester, double focalX) async {
+  final at = tester.getBottomLeft(_chartFinder) + Offset(focalX, -10);
+  final pointer = TestPointer(1, PointerDeviceKind.mouse)..hover(at);
+  await tester.sendEventToBinding(pointer.scroll(const Offset(0, -5000)));
+  await tester.pump();
+}
+
 class _Pulse extends StatefulWidget {
   const _Pulse();
   @override
@@ -323,6 +354,57 @@ void main() {
       await tester.pump();
       expect(ctx.slotExtent, 20, reason: "the limits changed after mount");
     });
+
+    for (final (name, zoom) in [
+      ("the wheel", _wheelZoomIn),
+      ("a pinch", _pinchZoomIn),
+      ("scrolling the time axis", _timeAxisZoomIn),
+    ]) {
+      testWidgets("$name stops at the first limits without drifting", (
+        tester,
+      ) async {
+        late InteractiveChartContext ctx;
+        for (final max in [20.0, 200.0]) {
+          await tester.pumpWidget(
+            _chart(maxSlotExtent: max, onContext: (c) => ctx = c),
+          );
+          await tester.pumpAndSettle();
+        }
+        ctx.jumpTo(400);
+        await tester.pumpAndSettle();
+
+        final focalX = (ctx.viewportWidth / 2).floorToDouble();
+        final index = ctx.fractionalIndexAtViewportX(focalX);
+        await zoom(tester, focalX);
+        expect(ctx.slotExtent, 20);
+        expect(ctx.fractionalIndexAtViewportX(focalX), closeTo(index, 0.01));
+      });
+    }
+  });
+
+  testWidgets("a drag goes on when the value axis changes sides", (
+    tester,
+  ) async {
+    late InteractiveChartContext ctx;
+    Widget chart(ValueAxisPlacement placement) => _chart(
+      valueAxis: ValueAxisConfig(placement: placement),
+      onContext: (c) => ctx = c,
+    );
+    await tester.pumpWidget(chart(ValueAxisPlacement.right));
+    await tester.pumpAndSettle();
+    final finger = await tester.startGesture(tester.getCenter(_chartFinder));
+    await finger.moveBy(const Offset(-60, 0));
+    await tester.pump();
+    expect(ctx.scrollOffset, closeTo(60, 0.01));
+
+    await tester.pumpWidget(chart(ValueAxisPlacement.left));
+    await tester.pump();
+    final before = ctx.scrollOffset;
+    await finger.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    expect(ctx.scrollOffset, greaterThan(before));
+    await finger.up();
+    await tester.pumpAndSettle();
   });
 
   group("TC-LIFE-05 zero-size and unbounded constraints", () {

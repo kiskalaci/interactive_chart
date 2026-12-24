@@ -51,7 +51,7 @@ Implementation notes:
 - **Rebuilds.** Axis overlays are only built when the view or the data changes,
   so a label would not follow the pointer. Overlays of layers with
   `dependsOnHighlight` need the same `ListenableBuilder` on `highlightChanges`
-  that `_buildLayer` uses, without rebuilding the axis labels (R-PERF-4).
+  that `LayerStack` uses, without rebuilding the axis labels (R-PERF-4).
 - **Axis width.** A builder's widget cannot be measured in advance, so
   `ValueAxisConfig.minWidth` widens the axis for it.
 - **Overlap.** Overlays stack in layer order. The crosshair has to come after

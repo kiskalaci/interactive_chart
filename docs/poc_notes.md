@@ -24,6 +24,33 @@ flutter test                      # Dart VM, every widget test at 10 variants
 flutter test --platform chrome    # the same suite in a real browser (about 5 min)
 ```
 
+## Where things are
+
+`InteractiveChart` (`lib/src/interactive_chart_widget.dart`) owns the chart's
+state and puts the pieces together. Each concern has its own file:
+
+| Concern | File in `lib/src/` |
+|---|---|
+| Scroll, zoom, value extent, highlight, and who hears about changes | `chart_context.dart` |
+| Selecting and remembering the time marks | `time_axis/time_tick_cache.dart` |
+| The time of any slot, real or projected | `time_axis/slot_times.dart` |
+| Fitting the value extent to the visible data | `value_axis/autoscaler.dart` |
+| Which interaction a pointer is for, the wheel and hovering | `gestures/chart_gestures.dart` |
+| Drags and pinches, gliding on, the touch crosshair | `gestures/pan_zoom_gesture.dart`, `momentum_pan.dart`, `touch_crosshair.dart` |
+| An axis with its overlays and zooming | `time_axis/time_axis_gutter.dart`, `value_axis/value_axis_gutter.dart` |
+| Building the layers, and which follow the crosshair | `widgets/layer_stack.dart`, `widgets/axis_overlays.dart` |
+| Placing the axes around the viewport | `widgets/chart_frame.dart` |
+
+Three rules keep it fast:
+
+- A view change goes through one `setState`, in `InteractiveChart`. Its build
+  sets the viewport size, then the value extent, the marks and the gutter
+  width, and only then builds the children, which read them.
+- `Autoscaler` and `TimeTickCache` live in the State. What they remember is
+  what keeps a frame cheap, so they must not be made in a build.
+- State that only matters to a gesture stays in `ChartGestures`, which rebuilds
+  without rebuilding the layers.
+
 ## What's implemented
 
 - **Generic data model** (§4.1) — `InteractiveChart<T>` with per-layer
