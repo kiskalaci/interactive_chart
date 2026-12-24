@@ -4,6 +4,7 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
+import "package:interactive_chart/src/painting/column_blocks.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -11,17 +12,26 @@ import "package:interactive_chart/src/typedefs/value_range.dart";
 /// What one shape of an [OhlcSeriesLayer] stands for: a datum, or when zoomed
 /// out past a pixel per slot, every datum of a pixel column. Its values are
 /// then the first open, the highest high, the lowest low and the last close,
-/// and `datum` is the last one. `x` is its centre in viewport coordinates.
-typedef OhlcItem<T> = ({
-  int index,
-  int lastIndex,
-  T datum,
-  double x,
-  double open,
-  double high,
-  double low,
-  double close,
-});
+/// and [datum] is the last one.
+class OhlcItem<T> {
+  const OhlcItem({
+    required this.index,
+    required this.lastIndex,
+    required this.datum,
+    required this.open,
+    required this.high,
+    required this.low,
+    required this.close,
+  });
+
+  final int index;
+  final int lastIndex;
+  final T datum;
+  final double open;
+  final double high;
+  final double low;
+  final double close;
+}
 
 /// What `CandleLayer` and `OhlcLayer` share: everything but the look of a
 /// shape. A subclass turns an [OhlcItem] into a shape ([shapeFor]) and paints
@@ -57,8 +67,12 @@ abstract class OhlcSeriesLayer<T, S extends SeriesShape> extends ChartLayer<T> {
   /// Fires with the hovered datum's index on enter, and `null` on exit.
   final void Function(int? index)? onHover;
 
-  /// The shape of [item], in viewport coordinates.
-  S shapeFor({required InteractiveChartContext ctx, required OhlcItem<T> item});
+  /// The shape of [item], in viewport coordinates, centred on [x].
+  S shapeFor({
+    required InteractiveChartContext ctx,
+    required OhlcItem<T> item,
+    required double x,
+  });
 
   /// Paints [shapes], on physical pixels.
   CustomPainter painterFor({
@@ -175,35 +189,45 @@ abstract class OhlcSeriesLayer<T, S extends SeriesShape> extends ChartLayer<T> {
     required int start,
     required int end,
   }) {
-    final merge = ctx.slotExtent < 1;
-    final shapes = <S>[];
-    int? column;
-    var first = 0, last = 0;
-    var o = 0.0, h = 0.0, l = 0.0, c = 0.0;
-
-    void flush() {
-      final col = column;
-      if (col == null) {
-        return;
-      }
-      shapes.add(
-        shapeFor(
-          ctx: ctx,
-          item: (
-            index: first,
-            lastIndex: last,
-            datum: data[last],
-            x: merge ? col - ctx.snappedScrollOffset + 0.5 : ctx.xOf(first),
-            open: o,
-            high: h,
-            low: l,
-            close: c,
-          ),
-        ),
-      );
+    if (ctx.slotExtent < 1) {
+      final columns = ctx
+          .cached(
+            (this, #columns),
+            () => ColumnBlocks<OhlcItem<T>>(
+              slotCount: data.length,
+              summarize: (a, b) => _itemOf(data: data, start: a, end: b),
+            ),
+          )
+          .over(start: start, end: end, slotExtent: ctx.slotExtent);
+      return [
+        for (final item in columns)
+          if (item != null)
+            shapeFor(
+              ctx: ctx,
+              item: item,
+              x:
+                  (item.index * ctx.slotExtent).floor() -
+                  ctx.snappedScrollOffset +
+                  0.5,
+            ),
+      ];
     }
+    return [
+      for (var i = start; i < end && i < data.length; i++)
+        if (_itemOf(data: data, start: i, end: i + 1) case final item?)
+          shapeFor(ctx: ctx, item: item, x: ctx.xOf(i)),
+    ];
+  }
 
-    for (var i = start; i < end && i < data.length; i++) {
+  /// The data in `[start, end)` as one item, or null if none can be drawn.
+  OhlcItem<T>? _itemOf({
+    required List<T> data,
+    required int start,
+    required int end,
+  }) {
+    var first = -1, last = -1;
+    var o = 0.0, h = 0.0, l = 0.0, c = 0.0;
+    for (var i = start; i < end; i++) {
       final datum = data[i];
       final open = openOf(datum);
       final high = highOf(datum);
@@ -215,10 +239,7 @@ abstract class OhlcSeriesLayer<T, S extends SeriesShape> extends ChartLayer<T> {
           !close.isFinite) {
         continue;
       }
-      final col = merge ? (i * ctx.slotExtent).floor() : i;
-      if (col != column) {
-        flush();
-        column = col;
+      if (first < 0) {
         first = i;
         o = open;
         h = high;
@@ -230,8 +251,17 @@ abstract class OhlcSeriesLayer<T, S extends SeriesShape> extends ChartLayer<T> {
       last = i;
       c = close;
     }
-    flush();
-    return shapes;
+    return first < 0
+        ? null
+        : OhlcItem(
+            index: first,
+            lastIndex: last,
+            datum: data[last],
+            open: o,
+            high: h,
+            low: l,
+            close: c,
+          );
   }
 }
 

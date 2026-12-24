@@ -4,6 +4,7 @@ import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/painting/buffered_layer.dart";
+import "package:interactive_chart/src/painting/column_blocks.dart";
 import "package:interactive_chart/src/painting/item_hit_region.dart";
 import "package:interactive_chart/src/painting/shape_painters.dart";
 import "package:interactive_chart/src/typedefs/value_range.dart";
@@ -94,7 +95,6 @@ class HistogramLayer<T> extends ChartLayer<T> {
     final stripHeight = size.height * heightFraction;
     final stripTop = size.height - stripHeight;
     final barWidth = math.max(1, ctx.slotExtent * 0.7).toDouble();
-    final columns = ctx.slotExtent < 1;
 
     final interactive = onTap != null || onHover != null;
     final color = this.color;
@@ -122,7 +122,6 @@ class HistogramLayer<T> extends ChartLayer<T> {
               stripHeight: stripHeight,
               localMax: localMax,
               bottom: size.height,
-              columns: columns,
             ),
             paintersOf: (content) => [
               (
@@ -176,8 +175,8 @@ class HistogramLayer<T> extends ChartLayer<T> {
   /// The bars of `[start, end)`, in viewport coordinates at the current
   /// scroll offset. A bar of zero or less, or not a number, is left out.
   ///
-  /// With [columns] (below a pixel per slot), one 1 px bar per pixel column of
-  /// content, as tall as the tallest bar in it, standing for all of them.
+  /// Below a pixel per slot, one 1 px bar per pixel column of content, as tall
+  /// as the tallest bar in it, standing for all of them.
   _Bars _bars({
     required InteractiveChartContext ctx,
     required List<T> data,
@@ -187,82 +186,47 @@ class HistogramLayer<T> extends ChartLayer<T> {
     required double stripHeight,
     required double localMax,
     required double bottom,
-    required bool columns,
   }) {
     final rects = <Rect>[];
     final indices = <int>[];
     final lastIndices = <int>[];
     final colorOf = this.colorOf;
     final colors = colorOf == null ? null : <Color>[];
-    int? column;
-    var tallest = 0.0;
-    var tallestIndex = 0;
 
-    void add({
-      required double left,
-      required double width,
-      required double v,
-      required int colorIndex,
-      required int first,
-      required int last,
-    }) {
-      final barHeight = stripHeight * (v / localMax);
-      rects.add(Rect.fromLTWH(left, bottom - barHeight, width, barHeight));
-      indices.add(first);
-      lastIndices.add(last);
+    void add(_Bar? bar, {required double left}) {
+      if (bar == null) {
+        return;
+      }
+      final barHeight = stripHeight * (bar.value / localMax);
+      rects.add(Rect.fromLTWH(left, bottom - barHeight, barWidth, barHeight));
+      indices.add(bar.first);
+      lastIndices.add(bar.last);
       if (colorOf != null) {
-        colors?.add(colorOf(data[colorIndex]));
+        colors?.add(colorOf(data[bar.tallest]));
       }
     }
 
-    var first = 0, last = 0;
-    for (var i = start; i < end && i < data.length; i++) {
-      final v = valueOf(data[i]);
-      if (v.isNaN || v.isInfinite || v <= 0) {
-        continue;
+    if (ctx.slotExtent < 1) {
+      final columns = ctx
+          .cached(
+            (this, #columns),
+            () => ColumnBlocks<_Bar>(
+              slotCount: data.length,
+              summarize: (a, b) => _barOf(data: data, start: a, end: b),
+            ),
+          )
+          .over(start: start, end: end, slotExtent: ctx.slotExtent);
+      for (final bar in columns) {
+        final column = ((bar?.first ?? 0) * ctx.slotExtent).floor();
+        add(bar, left: column - ctx.snappedScrollOffset);
       }
-      if (!columns) {
+    } else {
+      for (var i = start; i < end && i < data.length; i++) {
         add(
+          _barOf(data: data, start: i, end: i + 1),
           left: ctx.xOf(i) - barWidth / 2,
-          width: barWidth,
-          v: v,
-          colorIndex: i,
-          first: i,
-          last: i,
         );
-        continue;
       }
-      final col = (i * ctx.slotExtent).floor();
-      if (col != column) {
-        if (column != null) {
-          add(
-            left: column - ctx.snappedScrollOffset,
-            width: 1,
-            v: tallest,
-            colorIndex: tallestIndex,
-            first: first,
-            last: last,
-          );
-        }
-        column = col;
-        first = i;
-        tallest = v;
-        tallestIndex = i;
-      } else if (v > tallest) {
-        tallest = v;
-        tallestIndex = i;
-      }
-      last = i;
-    }
-    if (column != null) {
-      add(
-        left: column - ctx.snappedScrollOffset,
-        width: 1,
-        v: tallest,
-        colorIndex: tallestIndex,
-        first: first,
-        last: last,
-      );
     }
     return (
       rects: rects,
@@ -271,6 +235,45 @@ class HistogramLayer<T> extends ChartLayer<T> {
       colors: colors,
     );
   }
+
+  /// The data in `[start, end)` as one bar, or null if none can be drawn.
+  _Bar? _barOf({required List<T> data, required int start, required int end}) {
+    var first = -1, last = -1, tallest = -1;
+    var value = 0.0;
+    for (var i = start; i < end; i++) {
+      final v = valueOf(data[i]);
+      if (v.isNaN || v.isInfinite || v <= 0) {
+        continue;
+      }
+      if (first < 0) {
+        first = i;
+      }
+      if (v > value) {
+        value = v;
+        tallest = i;
+      }
+      last = i;
+    }
+    return first < 0
+        ? null
+        : _Bar(first: first, last: last, tallest: tallest, value: value);
+  }
+}
+
+/// A bar that stands for the data from index [first] to [last]: as tall as the
+/// one at [tallest], whose value is [value].
+class _Bar {
+  const _Bar({
+    required this.first,
+    required this.last,
+    required this.tallest,
+    required this.value,
+  });
+
+  final int first;
+  final int last;
+  final int tallest;
+  final double value;
 }
 
 /// A [HistogramLayer]'s computed content: the bars, and the first and last

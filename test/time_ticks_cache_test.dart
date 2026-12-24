@@ -43,27 +43,6 @@ void main() {
     expect(calls, afterMount);
   });
 
-  test("marks from precomputed candidates equal marks computed in place", () {
-    final times = [for (var i = 0; i < 3000; i++) minuteTime(i * 7)];
-    for (final extent in [0.5, 3.0, 8.0, 40.0]) {
-      final a = buildTickMarks(
-        times: times,
-        realCount: 2900,
-        slotExtent: extent,
-      );
-      final b = buildTickMarks(
-        times: times,
-        realCount: 2900,
-        slotExtent: extent,
-        candidates: TickCandidates.of(times),
-      );
-      expect(
-        [for (final m in b) (m.index, m.weight, m.projected)],
-        [for (final m in a) (m.index, m.weight, m.projected)],
-      );
-    }
-  });
-
   test("a new timeOf closure on every call is not a change", () {
     // Callers often write the closure inline, so it is new on each build.
     var calls = 0;

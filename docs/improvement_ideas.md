@@ -5,9 +5,9 @@ open spec features. Each section is ordered by priority. See
 [poc_notes.md](poc_notes.md) for what is implemented today and
 [requirements.md](requirements.md) for the full specification.
 
-Performance items 1–6 are done; [poc_notes.md](poc_notes.md) describes how
+Performance items 1–6 and 9 are done; [poc_notes.md](poc_notes.md) describes how
 they work. Item 7 (measuring) has a benchmark project but no CI job yet; items
-8 and 9 come from what it found. Then smooth autoscale.
+8 to 10 come from what it found. Then smooth autoscale.
 
 ## Performance
 
@@ -107,24 +107,25 @@ Changing which labels appear near the edges of the view is the risk: keep the
 "same marks as a fresh chart" tests (`test/time_ticks_cache_test.dart`,
 `test/tick_selection_test.dart`) passing.
 
-### 9. Make appending a bar O(new bars)
+### 9. Make appending a bar O(new bars) ✅
 
-The time-tick source (the series' times, their weights and the projected
-times) is cached, so zooming no longer maps the whole series through `timeOf`
-and a bar appended at the end maps only the new bar. What is still O(series)
-on each new bar: building the combined times and weights lists, regrouping the
-candidates by weight, and the selection above. At 100k bars that was about
-7-9 ms per new bar in a profile run.
+A new bar regrouped the whole series and selected its marks again. An earlier
+attempt (`a09f1a8`, reverted in `4e4e577`) only made the grouping incremental;
+the selection still went over the whole series. Now both are (`TickCandidates`,
+`TickSelection`), and the marks before the changed end are shared with the
+lists handed out earlier, which never change. With a new bar on every frame at
+100k bars, the average build went from 3.0 to 0.6 ms (macOS, profile).
 
-An attempt kept the real and the projected slots apart in a mutable
-`TickCandidates` and grew it in place (commit `a09f1a8`, reverted in
-`4e4e577`). It was reverted because its benchmark runs did not improve and the
-runs after it were slow and inconsistent, but the reverted code turned out to
-be just as slow in a later profile, so the slowdown was the machine and not
-the change. It was never compared with the previous code under the same
-conditions. Re-apply it (`git revert 4e4e577`) and run that comparison before
-deciding. Open design question: an immutable snapshot over append-only buffers
-would avoid shared mutable state, at the cost of a subtler invariant.
+Still O(series): a zoom to a new slot gap right after a price update that comes
+as a new list, because every bar is mapped to see whether the times are the
+same. Comparing only a sample would avoid that, but could miss an edit.
+
+### 10. Draw lines more cheaply when zoomed far out
+
+At 0.05 px per slot, drawing takes 4 to 5 ms on every frame (macOS), more than
+building. A guess that has not been tested: the lines, with up to four points
+per pixel column and round joins that cannot be seen at that size. Try simpler
+joins below a pixel per slot, or one vertical stroke per column.
 
 ## Animations
 

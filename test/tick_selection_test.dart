@@ -4,6 +4,8 @@ import "dart:math" as math;
 
 import "package:flutter_test/flutter_test.dart";
 import "package:interactive_chart/interactive_chart.dart";
+import "package:interactive_chart/src/time_axis/tick_candidates.dart";
+import "package:interactive_chart/src/time_axis/tick_selection.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
 /// The original selection: heaviest first (ties to the earlier slot), each
@@ -65,6 +67,75 @@ void main() {
       });
     }
   }
+
+  group("appending bars selects the marks a fresh selection would", () {
+    List<(int, TickMarkWeight, bool, DateTime)> values(List<TickMark> marks) =>
+        [for (final m in marks) (m.index, m.weight, m.projected, m.time)];
+
+    for (final (name, step, jitter) in [
+      ("1-second", const Duration(seconds: 1), false),
+      ("10-minute", const Duration(minutes: 10), false),
+      ("daily", const Duration(days: 1), false),
+      ("irregular", const Duration(minutes: 7), true),
+    ]) {
+      for (final gap in [1, 2, 7, 19, 56, 300]) {
+        test("$name series, a mark every $gap slots", () {
+          final all = series(4000, step, jitter: jitter);
+          var count = 1 + random.nextInt(1500);
+          final candidates = TickCandidates()..appendReal(all.take(count));
+          final selection = TickSelection(
+            candidates: candidates,
+            indexGap: gap,
+          );
+          final returned = <(List<TickMark>, List<Object>)>[];
+          for (var round = 0; round < 60; round++) {
+            // Not only the bars change: a resize changes how many slots are
+            // projected, and sometimes the marks are not asked for.
+            final projected = projectTimes(
+              candidates.real,
+              [0, 16, 160][random.nextInt(3)],
+            );
+            candidates.setProjected(projected);
+            if (random.nextInt(4) > 0) {
+              final marks = selection.marks;
+              final fresh = buildTickMarks(
+                times: [...candidates.real, ...projected],
+                realCount: count,
+                slotExtent: 56 / gap,
+              );
+              expect(tickIndexGap(56 / gap), gap);
+              expect(values(marks), values(fresh), reason: "at $count bars");
+              expect(selection.marks, same(marks));
+              returned.add((marks, values(marks)));
+            }
+            final added = [1, 1, 2, 90][random.nextInt(4)];
+            candidates.appendReal(all.skip(count).take(added));
+            count += added;
+          }
+          // The lists handed out along the way are still what they were.
+          for (final (marks, before) in returned) {
+            expect(values(marks), before);
+          }
+        });
+      }
+    }
+
+    test("and keeps the marks it already has", () {
+      final all = series(20001, const Duration(minutes: 1));
+      final candidates = TickCandidates()..appendReal(all.take(20000));
+      final selection = TickSelection(candidates: candidates, indexGap: 7);
+      final before = selection.marks;
+      candidates.appendReal(all.skip(20000));
+      final after = selection.marks;
+      // Only marks near the end are made again, not the thousands before.
+      final remade = [
+        for (final (k, mark) in after.indexed)
+          if (k >= before.length || !identical(mark, before[k])) mark,
+      ];
+      expect(before.length, greaterThan(2000));
+      expect(remade.length, lessThan(20));
+    });
+  });
 
   test("a large series is selected quickly", () {
     final times = series(300000, const Duration(minutes: 1));

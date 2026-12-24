@@ -2,6 +2,8 @@
 
 * Fixed the time labels staying away after the data was emptied and filled again with the same number of items at the same zoom.
 * Stopping a glide no longer rebuilds the layers.
+* A new bar at the end of a long series costs the same however long the series is.
+* Zoomed out past a pixel per slot, candles, OHLC bars, lines and histogram bars no longer read all their data again when the value extent changes or the view moves on.
 * Fixed zooming drifting away from the pointer when `minSlotExtent` or `maxSlotExtent` was changed after the chart was created. The limits are still read once.
 * `GridLayer.axis` draws only the horizontal or only the vertical grid lines. Null, the default, draws both.
 * **Breaking:** `CrosshairLayer` draws only its lines unless given label builders. `timeOf`, `timeFormatter`, `labelStyle` and `labelBackground` are removed.

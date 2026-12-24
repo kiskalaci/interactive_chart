@@ -47,6 +47,7 @@ class OhlcLayer<T> extends OhlcSeriesLayer<T, OhlcShape> {
   OhlcShape shapeFor({
     required InteractiveChartContext ctx,
     required OhlcItem<T> item,
+    required double x,
   }) {
     final yHigh = ctx.yOf(item.high);
     return OhlcShape(
@@ -54,7 +55,7 @@ class OhlcLayer<T> extends OhlcSeriesLayer<T, OhlcShape> {
       lastIndex: item.lastIndex,
       color: colorOfStem?.call(item.datum) ?? defaultStemColor,
       wick: Rect.fromLTWH(
-        item.x - 0.5,
+        x - 0.5,
         yHigh,
         1,
         math.max(0, ctx.yOf(item.low) - yHigh),
