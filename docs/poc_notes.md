@@ -404,6 +404,36 @@ volume histogram, with a knob per kind, one for dismissing the card by tapping
 outside it, and one for the initial slot extent. Zoom out to see overlapping
 icons hide.
 
+**"Intraday (live, 5 minutes)"** (`intraday_widgetbook.dart`) shows one trading
+session, 09:30 to 16:00, in 5-minute candles. The session always fills the
+width, with panning and zooming off, and candles arrive from left to right. The
+feed runs on a simulated clock (a knob sets how fast) and starts the session
+over at the close.
+
+**"Stress test (performance)"** (`stress_widgetbook.dart`) puts load on
+everything at once: up to a million one-second candles, volume, up to 16 moving
+averages, a feed that changes the data on every frame, and an autopilot that
+keeps zooming between 0.05 and 24 px per candle until the chart is touched. The
+app's own frame times are on screen, from `SchedulerBinding`'s timings, with a
+graph of the last 180 frames. Only a profile or release build gives meaningful
+numbers:
+
+```
+cd widgetbook
+flutter run --profile -d macos
+```
+
+Measured on a Mac (macOS, profile, 60 Hz, 1440x809 window) with the default
+knobs over one 16 s autopilot round, in two runs: 60 fps, UI thread 4.2 and
+4.4 ms on average, 8.1 and 8.0 ms at the 90th percentile, 19 and 31 ms at
+worst; raster thread 2.2 and 2.3 ms on average, 4.5 and 4.6 ms at worst.
+Opening it takes about 0.4 s.
+
+The demo hands the chart the same list until a candle is added. That matters at
+this size: given a new list of the same length, the chart reads every time in
+it at the next zoom step, to find out whether they are the same. With a new
+list per price update, a run in an 800x600 window had frames of up to 55 ms.
+
 Known limitation: Widgetbook keys each use case by its URI, which encodes the
 knob values, so **changing any knob (or the theme) disposes and recreates the
 whole use case**. The generated candles, loaded pages, feed timer, zoom and
@@ -967,6 +997,8 @@ still exercises every feature; it doesn't replace the automated cases above.
 | TC-DEMO-04 | Pause, wait 30 s, resume | Missed bars filled flat; cadence stays 10 s | M | P1 |
 | TC-DEMO-05 | Zoom in, then "Jump to latest" | Zoom resets to the initial slot extent and the view shows the newest bar | M | P1 |
 | TC-DEMO-06 | Each knob, and the theme toggle | Applies (use case is recreated, by design of Widgetbook) | M | P2 |
+| TC-DEMO-07 | Open "Stress test (performance)" in a profile build | Autopilot zooms in and out; the frame graph stays mostly green; touching the chart stops the autopilot | M | P2 |
+| TC-DEMO-08 | Open "Intraday (live, 5 minutes)", speed at 300 | Candles fill the session from left to right; it starts over after 16:00 | M | P2 |
 
 ### Exit criteria for production readiness
 
