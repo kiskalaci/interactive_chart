@@ -3,15 +3,18 @@ import "dart:math" as math;
 import "package:flutter/foundation.dart";
 import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/stress/frame_stats.dart";
+import "package:interactive_chart_widgetbook/stress/steady_text.dart";
 import "package:material_ui/material_ui.dart";
 
-/// Shows [stats] as numbers and as a small graph with one bar per frame.
+/// Shows [stats] as numbers and as a small graph with one bar per frame. The
+/// numbers keep their place whatever they are, so what is below never moves.
 class FrameStatsBar extends StatelessWidget {
   const FrameStatsBar({required this.stats, super.key});
 
   final FrameStats stats;
 
   static const _graphSize = Size(180, 32);
+  static const _widestTimes = "88.8 ms (worst 888.8)";
 
   static String _averageAndWorst(List<double> times) {
     if (times.isEmpty) {
@@ -30,13 +33,15 @@ class FrameStatsBar extends StatelessWidget {
       final colors = ColorPalette.of(context);
       final build = stats.buildMs;
       final raster = stats.rasterMs;
+      final budget = "(over ${stats.budgetMs.toStringAsFixed(1)} ms)";
       return Wrap(
         spacing: 16,
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
+          SteadyText(
             "${stats.fps?.round() ?? "–"} fps",
+            widest: "888 fps",
             style: Theme.of(context).textTheme.titleLarge,
           ),
           CustomPaint(
@@ -48,11 +53,17 @@ class FrameStatsBar extends StatelessWidget {
               colors: colors,
             ),
           ),
-          Text("UI ${_averageAndWorst(build)}"),
-          Text("Raster ${_averageAndWorst(raster)}"),
-          Text(
-            "${stats.late} of ${build.length} frames late "
-            "(over ${stats.budgetMs.toStringAsFixed(1)} ms)",
+          SteadyText(
+            "UI ${_averageAndWorst(build)}",
+            widest: "UI $_widestTimes",
+          ),
+          SteadyText(
+            "Raster ${_averageAndWorst(raster)}",
+            widest: "Raster $_widestTimes",
+          ),
+          SteadyText(
+            "${stats.late} of ${build.length} frames late $budget",
+            widest: "888 of 888 frames late $budget",
           ),
           if (kDebugMode)
             Text(

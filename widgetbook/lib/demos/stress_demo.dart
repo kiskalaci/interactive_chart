@@ -6,6 +6,7 @@ import "package:interactive_chart_widgetbook/color_palette.dart";
 import "package:interactive_chart_widgetbook/crosshair_labels.dart";
 import "package:interactive_chart_widgetbook/stress/frame_stats.dart";
 import "package:interactive_chart_widgetbook/stress/frame_stats_bar.dart";
+import "package:interactive_chart_widgetbook/stress/steady_text.dart";
 import "package:interactive_chart_widgetbook/stress/stress_market.dart";
 import "package:interactive_chart_widgetbook/time_mark_label.dart";
 import "package:intl/intl.dart";
@@ -164,7 +165,7 @@ class _StressDemoState extends State<StressDemo>
               ),
               ListenableBuilder(
                 listenable: _controller,
-                builder: (context, _) => Text(_viewLabel()),
+                builder: (context, _) => _buildViewLabel(),
               ),
             ],
           ),
@@ -181,11 +182,15 @@ class _StressDemoState extends State<StressDemo>
     );
   }
 
-  String _viewLabel() {
+  Widget _buildViewLabel() {
     final (start, end) = _controller.visibleRange;
     final inView = math.max(0, math.min(end, _market.length) - start);
-    return "${_count.format(inView)} of ${_count.format(_market.length)} "
-        "candles in view";
+    final total = _count.format(_market.length);
+    return SteadyText(
+      "${_count.format(inView)} of $total candles in view",
+      // No more can be in view than there are.
+      widest: "$total of $total candles in view",
+    );
   }
 
   Widget _buildChart(ColorPalette colors) => InteractiveChart<int>(
