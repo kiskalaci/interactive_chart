@@ -34,6 +34,9 @@ class StressMarket {
 
   /// Rows allocated beyond the ones in use, so that growing, which copies
   /// every column, is rare.
+  ///
+  /// `1 << 16` is 2 to the power of 16: 65,536 rows. At the default 10 new
+  /// candles a second, that lasts almost two hours.
   static const _headroom = 1 << 16;
   static const _startPrice = 100.0;
   static const _seedTicksPerBar = 3.0;
