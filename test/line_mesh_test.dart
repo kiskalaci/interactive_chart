@@ -118,4 +118,35 @@ void main() {
       expect(_sum(await _alphas(run, mesh: true)), 0);
     }
   });
+
+  test("a line is painted again when anything about it changes", () {
+    final runs = [_jagged()];
+    LinePainter painter({
+      List<List<Offset>>? otherRuns,
+      Color color = _color,
+      double strokeWidth = 1.5,
+      bool isDense = false,
+      double devicePixelRatio = 1,
+      bool meshIfDense = false,
+    }) => LinePainter(
+      runs: otherRuns ?? runs,
+      color: color,
+      strokeWidth: strokeWidth,
+      isDense: isDense,
+      devicePixelRatio: devicePixelRatio,
+      meshIfDense: meshIfDense,
+    );
+
+    expect(painter().shouldRepaint(painter()), isFalse);
+    for (final (what, changed) in [
+      ("runs", painter(otherRuns: [_jagged()])),
+      ("color", painter(color: const Color(0xFFEF4444))),
+      ("strokeWidth", painter(strokeWidth: 2)),
+      ("isDense", painter(isDense: true)),
+      ("devicePixelRatio", painter(devicePixelRatio: 2)),
+      ("meshIfDense", painter(meshIfDense: true)),
+    ]) {
+      expect(changed.shouldRepaint(painter()), isTrue, reason: what);
+    }
+  });
 }
