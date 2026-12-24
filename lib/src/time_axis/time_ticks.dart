@@ -1,7 +1,8 @@
 import "dart:math" as math;
-import "dart:typed_data";
 
+import "package:interactive_chart/src/time_axis/tick_candidates.dart";
 import "package:interactive_chart/src/time_axis/tick_mark_weight.dart";
+import "package:interactive_chart/src/time_axis/tick_selection.dart";
 
 /// One candidate/selected label position on the time axis (§7.3).
 class TickMark {
@@ -92,61 +93,6 @@ String defaultTimeLabel(DateTime t, TickMarkWeight weight) {
   return "$hh:$mm:$ss";
 }
 
-/// The weights of the slots of [times] from slot [start] on: the boundary each
-/// slot crosses from its predecessor, and the maximum for the first (R-TIME-2).
-/// A series that only grows at the end keeps the weights it had, so a caller
-/// adds the weights of the new slots instead of weighing it all.
-List<TickMarkWeight> tickWeightsFrom({
-  required List<DateTime> times,
-  required int start,
-}) => [
-  for (var i = start; i < times.length; i++)
-    // R-TIME-2: first datum opens with maximum context.
-    if (i == 0) TickMarkWeight.year else timeWeight(times[i - 1], times[i]),
-];
-
-/// What tick selection needs from a series of times, and that does not
-/// change with the zoom: every slot's weight, and the slots grouped by weight,
-/// heaviest first and in index order within a weight. A caller that selects
-/// marks again for a new zoom computes it once and passes it to
-/// [buildTickMarks], which then only runs the greedy pass.
-class TickCandidates {
-  TickCandidates._(this.weights, this.tiers);
-
-  /// The candidates of [times].
-  factory TickCandidates.of(List<DateTime> times) =>
-      TickCandidates.fromWeights(tickWeightsFrom(times: times, start: 0));
-
-  /// The candidates of a series with these [weights]. Only integers are
-  /// touched, so it is cheap next to weighing the times.
-  factory TickCandidates.fromWeights(List<TickMarkWeight> weights) {
-    // Grouping by weight gives the heaviest-first, index-order candidate
-    // sequence in one pass, with no sort. Counted first so each group is one
-    // exactly sized list.
-    final counts = List<int>.filled(TickMarkWeight.values.length, 0);
-    for (final w in weights) {
-      counts[w.index]++;
-    }
-    final order = [
-      for (final w in TickMarkWeight.values)
-        if (counts[w.index] > 0) w,
-    ]..sort((a, b) => b.compareTo(a));
-    final groups = [for (final count in counts) Int32List(count)];
-    final filled = List<int>.filled(counts.length, 0);
-    var slot = 0;
-    for (final w in weights) {
-      final k = w.index;
-      groups[k][filled[k]++] = slot++;
-    }
-    return TickCandidates._(weights, [for (final w in order) groups[w.index]]);
-  }
-
-  final List<TickMarkWeight> weights;
-
-  /// Slot indices by weight, heaviest first.
-  final List<Int32List> tiers;
-}
-
 /// How many slots apart time marks must be at [slotExtent], so their labels are
 /// at least [minLabelSpacingPx] apart. For a given series this is all the
 /// zoom contributes to which marks [buildTickMarks] selects: two zooms with the
@@ -154,76 +100,23 @@ class TickCandidates {
 int tickIndexGap(double slotExtent, {double minLabelSpacingPx = 56}) =>
     math.max(1, (minLabelSpacingPx / slotExtent).ceil());
 
-/// Greedy descending-weight tick selection (R-TIME-7). Runs over the whole
-/// supplied [times] (real + projected, R-TIME-9/24) so panning at fixed zoom
-/// never changes which marks exist.
-///
-/// POC simplification of R-TIME-8: `minLabelSpacingPx` is a configured
-/// constant here rather than measured against the surviving levels' actual
-/// label widths.
-///
-/// [candidates] are `TickCandidates.of(times)`; leave them out to have them
-/// computed.
+/// The time marks of [times] at [slotExtent], of which the first [realCount]
+/// are real data and the rest projected (R-TIME-9/24). See [TickSelection] for
+/// how they are chosen; use one directly to keep the marks of a series up to
+/// date as it grows.
 List<TickMark> buildTickMarks({
   required List<DateTime> times,
   required int realCount,
   required double slotExtent,
   double minLabelSpacingPx = 56,
-  TickCandidates? candidates,
 }) {
-  final n = times.length;
-  if (n == 0) {
-    return const [];
-  }
-  final effectiveCandidates = candidates ?? TickCandidates.of(times);
-  final weights = effectiveCandidates.weights;
-
-  final minIndexGap = tickIndexGap(
-    slotExtent,
-    minLabelSpacingPx: minLabelSpacingPx,
-  );
-
-  // Candidates go heaviest first, and equal weights in index order, so the
-  // earlier slot wins a tie. That keeps which of two equal-weight neighbours
-  // gets the label from flipping when data is appended or the zoom changes,
-  // and lets the first datum (R-TIME-2) win a tie.
-  // A candidate is accepted unless an accepted mark is closer than
-  // minIndexGap. Accepted marks are at least that far apart, so each bucket
-  // of minIndexGap slots holds at most one, and any mark too close to slot i
-  // is in i's bucket or a neighbouring one.
-  final bucketCount = (n - 1) ~/ minIndexGap + 1;
-  final buckets = Int32List(bucketCount)..fillRange(0, bucketCount, -1);
-  bool clear(int i) {
-    final b = i ~/ minIndexGap;
-    for (var k = math.max(0, b - 1); k <= b + 1 && k < buckets.length; k++) {
-      final a = buckets[k];
-      if (a >= 0 && (a - i).abs() < minIndexGap) {
-        return false;
-      }
-    }
-    return true;
-  }
-
-  for (final tier in effectiveCandidates.tiers) {
-    for (final i in tier) {
-      if (clear(i)) {
-        buckets[i ~/ minIndexGap] = i;
-      }
-    }
-  }
-
-  // A bucket holds at most one mark and covers the slots after the bucket
-  // before it, so reading them in order gives the marks in slot order.
-  return [
-    for (final i in buckets)
-      if (i >= 0)
-        TickMark(
-          index: i,
-          time: times[i],
-          weight: weights[i],
-          projected: i >= realCount,
-        ),
-  ];
+  final real = realCount.clamp(0, times.length);
+  return TickSelection(
+    candidates: TickCandidates()
+      ..appendReal(times.take(real))
+      ..setProjected(times.sublist(real)),
+    indexGap: tickIndexGap(slotExtent, minLabelSpacingPx: minLabelSpacingPx),
+  ).marks;
 }
 
 /// Modal-delta interval inference (R-TIME-20) over the trailing [sampleSize]
