@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fixed an error when `EventLayer.events` held the same event twice. Each now gets its own icon.
 * Fixed the app hanging until it ran out of memory when the value axis was zoomed in very far. Zooming in now stops while the axis labels can still be told apart.
 * Fixed a `RangeError`, or new bars not showing, when the `data` list was changed in place instead of being replaced.
 * Fixed a chart that was opened without data showing the oldest bars once it had some. `initialAnchor` now applies when data first arrives, and again after the data was emptied.

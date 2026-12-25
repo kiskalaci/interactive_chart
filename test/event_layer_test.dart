@@ -87,6 +87,29 @@ void main() {
       );
     });
 
+    testWidgets("the same event twice shows two icons that both work", (
+      tester,
+    ) async {
+      final tapped = <ChartEvent>[];
+      await _pump(tester, [
+        _event(3),
+        _event(3),
+        _event(3, title: "Earnings"),
+        _event(3),
+      ], onEventTap: tapped.add);
+      expect(tester.takeException(), isNull);
+      final icons = find.byIcon(Icons.paid);
+      expect(icons, findsNWidgets(4));
+      expect({
+        for (var i = 0; i < 4; i++) tester.getCenter(icons.at(i)).dy,
+      }, hasLength(4));
+
+      await tester.tap(icons.at(1));
+      await tester.pumpAndSettle();
+      expect(tapped, [_event(3)]);
+      expect(find.byKey(EventLayer.overlayKey), findsOneWidget);
+    });
+
     testWidgets("icons rest on the bottom of the viewport by default", (
       tester,
     ) async {

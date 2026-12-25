@@ -178,11 +178,14 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
         continue;
       }
       final x = ctx.xOf(slot);
+      final copies = <ChartEvent, int>{};
       for (final (k, event) in stack.indexed) {
+        // The same event can be in the list twice; keys must still differ.
+        final copy = copies[event] = (copies[event] ?? -1) + 1;
         markers.add(
           // ignore: saropa_lints/prefer_positioned_directional -- chart x, no RTL
           Positioned(
-            key: ValueKey(event),
+            key: copy == 0 ? ValueKey(event) : ValueKey((event, copy)),
             left: x - markerSize / 2,
             top: baseline - (k + 1) * markerSize - k * gap,
             width: markerSize,
