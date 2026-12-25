@@ -8,6 +8,7 @@ import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
+import "package:interactive_chart/src/time_axis/slot_times.dart";
 import "package:interactive_chart/src/time_axis/time_ticks.dart";
 
 import "support/chart_harness.dart";
@@ -628,14 +629,69 @@ void main() {
       ]);
     });
 
-    test("TC-PROJ-06b weekend skipping can be turned off", () {
-      final real = [
-        for (final d in [1, 2, 3, 4, 5]) DateTime(2024, 1, d),
+    group("TC-PROJ-06b weekend days follow the history", () {
+      /// The days of 2024 up to and including Friday 5 April on which a market
+      /// with these [weekdays] is open.
+      List<DateTime> history(Set<int> weekdays) => [
+        for (var d = 1; d <= 96; d++)
+          if (weekdays.contains(DateTime(2024, 1, d).weekday))
+            DateTime(2024, 1, d),
       ];
-      expect(projectTimes(real, 2, skipWeekends: false), [
-        DateTime(2024, 1, 6),
-        DateTime(2024, 1, 7),
-      ]);
+      const workdays = {1, 2, 3, 4, 5};
+
+      test("a market that is always open has both", () {
+        final real = history({...workdays, 6, 7});
+        expect(real.last, DateTime(2024, 4, 5));
+        expect(projectTimes(real, 9), [
+          for (var d = 6; d <= 14; d++) DateTime(2024, 4, d),
+        ]);
+      });
+
+      test("so does one that is listed since a week", () {
+        final real = [for (var d = 1; d <= 8; d++) DateTime(2024, 1, d)];
+        expect(projectTimes(real, 6).last, DateTime(2024, 1, 14));
+      });
+
+      test("one that opens on Sunday has no Saturday", () {
+        expect(projectTimes(history({...workdays, 7}), 3), [
+          DateTime(2024, 4, 7),
+          DateTime(2024, 4, 8),
+          DateTime(2024, 4, 9),
+        ]);
+      });
+
+      test("a special Saturday session changes nothing", () {
+        final real = [...history(workdays), DateTime(2024, 3, 2)]..sort();
+        expect(projectTimes(real, 2), [
+          DateTime(2024, 4, 8),
+          DateTime(2024, 4, 9),
+        ]);
+      });
+
+      test("weekly bars dated on Sunday stay on Sunday", () {
+        final real = [for (var w = 0; w < 8; w++) DateTime(2024, 1, 7 + w * 7)];
+        expect(projectTimes(real, 3), [
+          for (var w = 8; w < 11; w++) DateTime(2024, 1, 7 + w * 7),
+        ]);
+      });
+
+      test("the crosshair names the same days as the axis", () {
+        final real = history({...workdays, 6, 7});
+        final slots = SlotTimes(data: real, timeOf: (t) => t);
+        expect([
+          for (var i = 0; i < 9; i++) slots.projectedTimeAt(real.length + i),
+        ], projectTimes(real, 9));
+      });
+    });
+
+    // Local times: only a time zone that changes its clocks can break this.
+    test("TC-PROJ-06c daily bars keep their time when the clocks change", () {
+      for (final hour in [0, 12]) {
+        final real = [for (var d = 1; d <= 30; d++) DateTime(2024, 1, d, hour)];
+        expect(projectTimes(real, 400), [
+          for (var d = 31; d <= 430; d++) DateTime(2024, 1, d, hour),
+        ]);
+      }
     });
 
     test("TC-PROJ-07 intraday data steps by the interval across a weekend", () {
