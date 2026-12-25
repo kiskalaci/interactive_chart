@@ -1,6 +1,7 @@
 ## Unreleased
 
 * Fixed the wheel scrolling the page as well as zooming or panning a chart on it. The page now only gets a scroll the chart has no use for, for example when `zoomEnabled` is off and the chart is at its end.
+* Fixed `onVisibleRangeChanged` being called for crosshair moves, and not when new data or another size changed the range. It is now called whenever the range changes, and only then.
 * Fixed the crosshair staying on screen after `crosshairEnabled` was switched off.
 * Fixed `onIndexHighlighted` reporting an index past the end of the data after bars were removed, and not reporting a new bar that arrived under the crosshair.
 * Fixed the crosshair showing up when a finger was lifted and put down again during a pinch.

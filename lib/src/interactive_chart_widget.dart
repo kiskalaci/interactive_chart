@@ -19,6 +19,7 @@ import "package:interactive_chart/src/value_axis/value_ticks.dart";
 import "package:interactive_chart/src/value_axis/autoscaler.dart";
 import "package:interactive_chart/src/widgets/chart_frame.dart";
 import "package:interactive_chart/src/widgets/layer_stack.dart";
+import "package:interactive_chart/src/typedefs/index_range.dart";
 export "package:interactive_chart/src/time_axis/time_axis.dart";
 export "package:interactive_chart/src/time_axis/time_axis_config.dart";
 export "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -113,6 +114,11 @@ class InteractiveChart<T> extends StatefulWidget {
   /// disables the minimum) for a more eager vertical pan. Does not affect
   /// wheel or trackpad scrolling.
   final double verticalPanThreshold;
+
+  /// Called with the range of data that is in view, `start` up to but not
+  /// including `end`: once after the first layout, and then whenever it
+  /// changes, whether by a pan or zoom, new data or another size. The indexes
+  /// also change when older data is put in front of the bars in view.
   final void Function(int start, int end)? onVisibleRangeChanged;
   final void Function(int? index)? onIndexHighlighted;
 
@@ -143,6 +149,9 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   /// The first datum at the last update, null if there was none. Kept because
   /// a list that was changed in place no longer has it.
   ({T datum})? _first;
+
+  /// What [InteractiveChart.onVisibleRangeChanged] was last called with.
+  IndexRange? _reportedRange;
 
   SlotTimes<T> get _slotTimes =>
       SlotTimes(data: widget.data, timeOf: widget.timeOf);
@@ -233,11 +242,31 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   }
 
   void _onContextChanged() {
-    widget.onVisibleRangeChanged?.call(_ctx.visibleStart, _ctx.visibleEnd);
+    _reportVisibleRange();
     // R-TIME-29: a projected (data-less) slot has no datum to report.
     widget.onIndexHighlighted?.call(
       _ctx.highlightedProjectedTime == null ? _ctx.highlightedIndex : null,
     );
+  }
+
+  void _reportVisibleRange() {
+    final range = (_ctx.visibleStart, _ctx.visibleEnd);
+    if (range != _reportedRange) {
+      _reportedRange = range;
+      widget.onVisibleRangeChanged?.call(range.$1, range.$2);
+    }
+  }
+
+  /// Reports a range that new data or another size changed. After the frame,
+  /// as a listener may set state.
+  void _reportVisibleRangeAfterBuild() {
+    if ((_ctx.visibleStart, _ctx.visibleEnd) != _reportedRange) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _reportVisibleRange();
+        }
+      });
+    }
   }
 
   /// Scroll, zoom or the value extent changed: the axes and every layer must
@@ -359,6 +388,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
         ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
         ..setViewportSize(viewportWidth, viewportHeight);
       _recomputeDerivedState();
+      _reportVisibleRangeAfterBuild();
 
       final viewportSize = Size(viewportWidth, viewportHeight);
       return SizedBox(

@@ -850,8 +850,11 @@ Implemented in `test/controller_test.dart` (TC-CTRL-05 is in
 detached when the chart replaced it or was disposed, so a swapped-out
 controller kept receiving the chart's events, and a controller used after its
 chart was gone was left attached to a disposed context. Charts now call the new
-`InteractiveChartController.detach`. TC-CB-03 pins that data and size changes
-do not call `onVisibleRangeChanged`.
+`InteractiveChartController.detach`. Second bug found and fixed:
+`onVisibleRangeChanged` was called for crosshair moves, and not when new data or
+another size changed the range. It is now called when the range changes, and
+only then. The controller's own listeners still do not hear about data and size
+changes.
 
 | ID | Case | Expected | Lvl | Pri |
 |---|---|---|---|---|
@@ -867,7 +870,7 @@ do not call `onVisibleRangeChanged`.
 | TC-CTRL-10 | ✅ Dispose the controller | Listener removed from the context; no leaks (`LeakTracker`) | W | P1 |
 | TC-CB-01 | ✅ `onVisibleRangeChanged` on first layout | Called exactly once after the first frame with the initial range | W | P0 |
 | TC-CB-02 | ✅ `onVisibleRangeChanged` on pan and zoom | Called with the new range | W | P0 |
-| TC-CB-03 | ✅ Data updates without user input | Behaviour is defined and documented (today: no call from `setSlotCount`) | W | P1 |
+| TC-CB-03 | ✅ Data and size changes without user input | Called once, after the frame, if the range changed; not for a crosshair move | W | P0 |
 | TC-CB-04 | ✅ `onIndexHighlighted` | Called with the index on hover and `null` on exit | W | P0 |
 
 ### 11. Paging integration (§4.4, R-TEST-8)
@@ -892,7 +895,7 @@ the library when a paging API exists.
 | TC-PAGE-02 | ✅ Dwell or keep panning in the zone while a request is in flight (R-PAGE-7) | No second request | W | P0 |
 | TC-PAGE-03 | ✅ Regression: page lands while the view is at the left edge | View shifts by the page size and no further request fires without user input (no cascade) | W | P0 |
 | TC-PAGE-04 | ✅ Exhausted latch (R-PAGE-8) | No request after the source reports exhausted | W | P0 |
-| TC-PAGE-05 | ✅ Page too small to clear the threshold (R-PAGE-9) | Requests stop at a defined cap | W | P1 |
+| TC-PAGE-05 | ✅ Page too small to clear the threshold (R-PAGE-9) | The next page is requested without user input; requests stop at a defined cap | W | P1 |
 | TC-PAGE-06 | ✅ Widget disposed while a request is in flight (R-PAGE-11) | Result discarded; no `setState` after dispose | W | P0 |
 | TC-PAGE-07 | ✅ Prepend during an active fling (R-PAGE-13) | Fling neither jumps nor stops | W | P1 |
 | TC-PAGE-08 | ✅ Prepend outside the visible range (R-PAGE-19) | Value extent and on-screen tick marks unchanged | W | P0 |
