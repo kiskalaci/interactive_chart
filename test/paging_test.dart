@@ -160,24 +160,15 @@ void main() {
       final script = await _pump(tester, anchor: ChartAnchor.left, maxPages: 3);
       expect(_host.requests, 1);
 
-      // Each 5-bar page leaves the view inside the threshold, and the chart
-      // does not re-announce after a prepend, so the next request waits for
-      // the next interaction. The host stops at three pages.
+      // Each 5-bar page leaves the view inside the threshold. The chart
+      // reports the moved range, so the next page is asked for without the user
+      // doing anything. The host stops at three pages.
       for (var page = 1; page <= 3; page++) {
         script.complete(5);
         await tester.pumpAndSettle();
         expect(_host.pagesLoaded, page);
         expect(_host.controller.visibleRange.$1, lessThanOrEqualTo(20));
-        // A nudge back to the very start is the next interaction.
-        await tester.drag(
-          _chartFinder,
-          const Offset(500, 0),
-          warnIfMissed: false,
-        );
-        await tester.pumpAndSettle();
-        if (page < 3) {
-          expect(_host.requests, page + 1);
-        }
+        expect(_host.requests, page < 3 ? page + 1 : 3);
       }
       expect(_host.requests, 3);
       expect(script.pending, isEmpty);

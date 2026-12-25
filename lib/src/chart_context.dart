@@ -267,6 +267,10 @@ class InteractiveChartContext extends ChangeNotifier {
     );
   }
 
+  /// Whether [panBy] would move the view, which it does not at either end.
+  bool canPanBy(double deltaContentPx) =>
+      _withinScrollLimits(_scrollOffset + deltaContentPx) != _scrollOffset;
+
   void panBy(double deltaContentPx) {
     _pin = null;
     _scrollOffset += deltaContentPx;
@@ -444,12 +448,10 @@ class InteractiveChartContext extends ChangeNotifier {
       fractionalIndexAtViewportX(viewportX).floor();
 
   // ignore: saropa_lints/require_notify_listeners -- callers notify
-  void _clampScroll() {
-    _scrollOffset = _scrollOffset.clamp(
-      minScrollOffset,
-      math.max(minScrollOffset, maxScrollOffset),
-    );
-  }
+  void _clampScroll() => _scrollOffset = _withinScrollLimits(_scrollOffset);
+
+  double _withinScrollLimits(double offset) =>
+      offset.clamp(minScrollOffset, math.max(minScrollOffset, maxScrollOffset));
 
   void _recomputeVisibleRange() {
     if (slotCount == 0 || viewportWidth == 0) {

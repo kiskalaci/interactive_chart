@@ -389,45 +389,115 @@ void main() {
       expect(calls.last, c.visibleRange);
     });
 
-    testWidgets(
-      "TC-CB-03 data and size changes without input: pinned behaviour",
-      (tester) async {
-        // setSlotCount and viewport resizes recompute the range but do not
-        // notify, so a caller learns about them from the next interaction. If
-        // that ever changes (for example to support paging after a prepend),
-        // this test should change deliberately.
-        final calls = <(int, int)>[];
-        await tester.pumpWidget(
-          _app(
-            null,
-            onRange: (s, e) => calls.add((s, e)),
-            data: intSeries(100, 600),
-          ),
-        );
-        await tester.pumpAndSettle();
-        calls.clear();
+    group("TC-CB-03 without a pan or zoom", () {
+      late List<(int, int)> calls;
+      late InteractiveChartController c;
+      setUp(() {
+        calls = [];
+        c = InteractiveChartController();
+      });
+      tearDown(() => c.dispose());
 
+      Future<void> show(
+        WidgetTester tester,
+        List<int> data, {
+        double? width,
+      }) async {
         await tester.pumpWidget(
           _app(
-            null,
+            c,
+            data: data,
+            width: width,
             onRange: (s, e) => calls.add((s, e)),
-            data: intSeries(50, 600),
           ),
         );
         await tester.pumpAndSettle();
-        await tester.pumpWidget(
-          _app(
-            null,
-            onRange: (s, e) => calls.add((s, e)),
-            data: intSeries(50, 600),
-            width: screenOf(tester).width * 0.6,
-          ),
-        );
-        await tester.pumpAndSettle();
+      }
+
+      testWidgets("called once when new bars come into view", (tester) async {
+        await show(tester, intSeries(0, 5));
+        expect(calls, [(0, 5)]);
+        await show(tester, intSeries(0, 7));
+        expect(calls, [(0, 5), (0, 7)]);
+      });
+
+      testWidgets("not called for new bars out of view", (tester) async {
+        await show(tester, intSeries(0, 600));
+        calls.clear();
+        await show(tester, intSeries(0, 610));
         expect(calls, isEmpty);
+      });
+
+      testWidgets("called when the first data arrives, and when it goes", (
+        tester,
+      ) async {
+        await show(tester, []);
+        expect(calls, [(0, 0)]);
+        await show(tester, intSeries(0, 5));
+        await show(tester, []);
+        expect(calls, [(0, 0), (0, 5), (0, 0)]);
+      });
+
+      testWidgets("called with the new indexes after older bars land", (
+        tester,
+      ) async {
+        await show(tester, intSeries(100, 600));
+        final (start, end) = calls.single;
+        await show(tester, intSeries(50, 600));
+        expect(calls, hasLength(2));
+        expect(calls.last, (start + 50, end + 50));
+      });
+
+      testWidgets("called when the chart gets another size", (tester) async {
+        await show(tester, intSeries(0, 600));
+        final (_, end) = calls.single;
+        await show(
+          tester,
+          intSeries(0, 600),
+          width: screenOf(tester).width * 0.6,
+        );
+        expect(calls, hasLength(2));
+        expect(calls.last, c.visibleRange);
+        expect(calls.last.$2, lessThan(end));
+      });
+
+      testWidgets("a listener may set state", (tester) async {
+        var range = (0, 0);
+        var data = intSeries(0, 5);
+        late StateSetter setState;
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, set) {
+              setState = set;
+              return _app(
+                c,
+                data: data,
+                onRange: (s, e) => set(() => range = (s, e)),
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        setState(() => data = intSeries(0, 9));
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-      },
-    );
+        expect(range, (0, 9));
+      });
+
+      testWidgets("not called while the range stays the same", (tester) async {
+        await show(tester, intSeries(0, 600));
+        calls.clear();
+        final origin = tester.getTopLeft(_chartFinder);
+        final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: origin + const Offset(84, 100));
+        await mouse.moveTo(origin + const Offset(204, 100));
+        await tester.pump();
+        expect(c.highlightedIndex, 25);
+        c.setAutoscale(false);
+        await tester.pump();
+        expect(calls, isEmpty);
+      });
+    });
   });
 
   group("TC-CB-04 onIndexHighlighted", () {

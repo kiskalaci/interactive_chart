@@ -3,6 +3,7 @@ import "dart:math" as math;
 import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/gestures/wheel_scroll.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/value_axis/value_axis.dart";
 import "package:interactive_chart/src/value_axis/value_axis_config.dart";
@@ -67,8 +68,14 @@ class ValueAxisGutter<T> extends StatelessWidget {
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
-      _zoomAt(event.localPosition.dy, math.exp(event.scrollDelta.dy * 0.0015));
+    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+      takeWheelScroll(
+        event,
+        () => _zoomAt(
+          event.localPosition.dy,
+          math.exp(event.scrollDelta.dy * 0.0015),
+        ),
+      );
     }
   }
 
