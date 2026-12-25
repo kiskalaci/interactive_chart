@@ -58,7 +58,9 @@ jobs:
       # Needs a page to listen on, so the run above skips it. The runner image
       # comes with Chrome.
       - name: Run browser-only tests
-        run: flutter test --platform chrome test/scroll_guard_web_test.dart
+        run: >-
+          flutter test --platform chrome
+          test/scroll_guard_web_test.dart test/pinch_web_test.dart
 
       - name: Run widgetbook tests
         run: flutter test

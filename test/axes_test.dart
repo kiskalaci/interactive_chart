@@ -349,6 +349,27 @@ void main() {
       expect(h.controller.autoscale, isTrue);
     });
 
+    testWidgets("TC-AXIS-07b a browser's pinch on an axis zooms that axis", (
+      tester,
+    ) async {
+      final h = await _pump(tester);
+      Future<void> pinch(Offset at) async {
+        final pointer = TestPointer(1, PointerDeviceKind.trackpad)..hover(at);
+        await tester.sendEventToBinding(pointer.scale(2));
+        await tester.pump();
+      }
+
+      final extent = h.ctx.slotExtent;
+      await pinch(timeAxis(tester, h).center);
+      expect(h.ctx.slotExtent, closeTo(extent * 2, 1e-9));
+      expect(h.controller.autoscale, isTrue);
+
+      final span = h.ctx.valueMax - h.ctx.valueMin;
+      await pinch(valueAxis(tester, h).center);
+      expect(h.ctx.valueMax - h.ctx.valueMin, closeTo(span / 2, span * 1e-9));
+      expect(h.ctx.slotExtent, closeTo(extent * 2, 1e-9));
+    });
+
     testWidgets("TC-AXIS-08 horizontal drag on the time axis zooms x", (
       tester,
     ) async {

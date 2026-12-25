@@ -6,7 +6,7 @@ import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/gestures/momentum_pan.dart";
 import "package:interactive_chart/src/gestures/pan_zoom_gesture.dart";
 import "package:interactive_chart/src/gestures/touch_crosshair.dart";
-import "package:interactive_chart/src/gestures/wheel_scroll.dart";
+import "package:interactive_chart/src/gestures/pointer_signal.dart";
 import "package:interactive_chart/src/web/scroll_guard.dart";
 
 /// Everything a pointer can do on the viewport: panning, zooming, gliding on
@@ -198,7 +198,18 @@ class _ChartGesturesState extends State<ChartGestures>
     if (event is PointerScrollInertiaCancelEvent) {
       _momentum.stop(); // fingers put back on the trackpad
     }
-    if (event is! PointerScrollEvent || _ctx.isClaimed(event)) {
+    if (_ctx.isClaimed(event)) {
+      return;
+    }
+    if (event is PointerScaleEvent && widget.zoomEnabled) {
+      // A browser's trackpad pinch, or its wheel with Ctrl held. Elsewhere a
+      // pinch comes as a scale gesture.
+      takePointerSignal(event, () {
+        _momentum.stop();
+        _ctx.zoomAt(event.localPosition.dx, event.scale);
+      });
+    }
+    if (event is! PointerScrollEvent) {
       return;
     }
     final dx = event.scrollDelta.dx;
@@ -208,7 +219,7 @@ class _ChartGesturesState extends State<ChartGestures>
     // needed. A horizontal-dominant scroll (trackpad, or shift+wheel) pans x
     // instead; vertical panning stays drag-only (see PanZoomGesture).
     if (widget.zoomEnabled && dy != 0 && dy.abs() >= dx.abs()) {
-      takeWheelScroll(event, () {
+      takePointerSignal(event, () {
         _momentum.stop();
         _ctx.zoomAt(event.localPosition.dx, math.exp(-dy * 0.0015));
       });
@@ -219,7 +230,7 @@ class _ChartGesturesState extends State<ChartGestures>
     // chart lets the page have the scroll, as nested scrollables do.
     final delta = dx != 0 ? dx : dy;
     if (widget.panEnabled && _ctx.canPanBy(delta)) {
-      takeWheelScroll(event, () {
+      takePointerSignal(event, () {
         _momentum.stop();
         _ctx.panBy(delta);
       });
