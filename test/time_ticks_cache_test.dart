@@ -188,6 +188,87 @@ void main() {
     expect(marksOf(h), expectedMoved);
   });
 
+  group("other times in the middle, between the same first and last", () {
+    /// 300 one-minute bars with a break of ten hours after bar [at].
+    List<int> withBreakAfter(int at) => [
+      for (var i = 0; i < at; i++) i,
+      for (var i = at; i < 300; i++) i + 600,
+    ];
+    final before = withBreakAfter(100);
+    final after = withBreakAfter(200);
+
+    List<(int, DateTime)> marksOf(ChartHarness<int> h) => [
+      for (final m in h.ctx.timeTicks) (m.index, m.time),
+    ];
+    Future<List<(int, DateTime)>> fresh(
+      WidgetTester tester,
+      List<int> data,
+    ) async {
+      final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+      await tester.pumpWidget(h.app(data));
+      await tester.pumpAndSettle();
+      final marks = marksOf(h);
+      await tester.pumpWidget(const SizedBox());
+      return marks;
+    }
+
+    for (final (name, target) in [
+      ("of the same length", after),
+      ("with bars added", [...after, 900, 901]),
+    ]) {
+      testWidgets("$name, in a new list", (tester) async {
+        useLargeSurface(tester);
+        final expected = await fresh(tester, target);
+        final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+        await tester.pumpWidget(h.app(before));
+        await tester.pumpAndSettle();
+        expect(marksOf(h), isNot(expected));
+        await tester.pumpWidget(h.app(target));
+        await tester.pumpAndSettle();
+        expect(marksOf(h), expected);
+      });
+
+      testWidgets("$name, in the same list", (tester) async {
+        useLargeSurface(tester);
+        final expected = await fresh(tester, target);
+        final h = ChartHarness<int>(timeOf: minuteTime, layers: () => const []);
+        final data = [...before];
+        await tester.pumpWidget(h.app(data));
+        await tester.pumpAndSettle();
+        data
+          ..clear()
+          ..addAll(target);
+        await tester.pumpWidget(h.app(data));
+        await tester.pumpAndSettle();
+        expect(marksOf(h), expected);
+      });
+    }
+  });
+
+  test("a live price reads the times of replaced bars only", () {
+    var calls = 0;
+    var data = [for (var i = 0; i < 5000; i++) (at: minuteTime(i), price: 1)];
+    final cache = TimeTickCache<({DateTime at, int price})>();
+    var revision = 0;
+    List<TickMark> marks() => cache.marksFor(
+      data: data,
+      timeOf: (bar) {
+        calls++;
+        return bar.at;
+      },
+      dataRevision: revision++,
+      slotExtent: 8,
+      projectedSlotCount: 20,
+    );
+    final first = marks();
+    for (var price = 2; price < 6; price++) {
+      calls = 0;
+      data = [...data]..[4999] = (at: minuteTime(4999), price: price);
+      expect(marks(), same(first));
+      expect(calls, lessThanOrEqualTo(2));
+    }
+  });
+
   test("a live price as a new list looks at the ends of the series only", () {
     var calls = 0;
     final cache = TimeTickCache<int>();

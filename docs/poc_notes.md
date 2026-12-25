@@ -440,9 +440,12 @@ round averages 59 fps, with no gap between frames over 34 ms. With 16 moving
 averages it is 55 fps.
 
 The demo hands the chart the same list until a candle is added. That matters at
-this size: given a new list of the same length, the chart reads every time in
-it at the next zoom step, to find out whether they are the same. With a new
-list per price update, a run in an 800x600 window had frames of up to 55 ms.
+this size, as making a new list per price update takes time itself. The chart
+compares the items with those it knows on every update, about 0.3 ms per 100,000
+(measured on its own, in native code on a Mac), and reads the time of an item
+only if it is another object. Until then it read every time in a new list at the
+next zoom step, and a run with one per price update in an 800x600 window had
+frames of up to 55 ms.
 
 Known limitation: **changing any arg disposes and recreates the whole demo**.
 Widgetbook does so on purpose, as a widget may read an arg only once. The
