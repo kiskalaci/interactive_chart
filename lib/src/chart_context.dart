@@ -34,6 +34,7 @@ class InteractiveChartContext extends ChangeNotifier {
   final _view = _Signal();
   final _highlight = _Signal();
   final _pointer = _Signal();
+  final _range = _Signal();
 
   /// Notifies when the view changes: scroll, zoom, the value extent or
   /// autoscale. Never for a highlight change.
@@ -45,6 +46,15 @@ class InteractiveChartContext extends ChangeNotifier {
 
   /// Notifies when [pointer] moves within the highlighted slot.
   Listenable get pointerChanges => _pointer;
+
+  /// Notifies when new data or another size changed the visible range. That
+  /// happens during a build, so listeners of the context itself do not hear of
+  /// it; a pan or zoom is told to them, and not here.
+  Listenable get rangeChanges => _range;
+
+  /// Tells the listeners of [rangeChanges]. Call it after the frame, as a
+  /// listener may set state.
+  void announceRange() => _range.fire();
 
   void _notifyView() {
     _view.fire();
@@ -474,6 +484,7 @@ class InteractiveChartContext extends ChangeNotifier {
     _view.dispose();
     _highlight.dispose();
     _pointer.dispose();
+    _range.dispose();
     super.dispose();
   }
 }

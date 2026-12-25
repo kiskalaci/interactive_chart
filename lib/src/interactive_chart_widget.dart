@@ -262,8 +262,10 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
   void _reportVisibleRangeAfterBuild() {
     if ((_ctx.visibleStart, _ctx.visibleEnd) != _reportedRange) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        // Unless something else reported it since.
+        if (mounted && (_ctx.visibleStart, _ctx.visibleEnd) != _reportedRange) {
           _reportVisibleRange();
+          _ctx.announceRange();
         }
       });
     }

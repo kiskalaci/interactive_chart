@@ -110,6 +110,99 @@ void main() {
       expect(n.count, greaterThan(before), reason: "autoscale");
     });
 
+    group("new data or another size", () {
+      late InteractiveChartController c;
+      late List<(int, int)> seen;
+      setUp(() {
+        c = InteractiveChartController();
+        seen = [];
+      });
+      tearDown(() => c.dispose());
+
+      Future<void> show(
+        WidgetTester tester,
+        List<int> data, {
+        double? width,
+        void Function(int?)? onIndex,
+      }) async {
+        await tester.pumpWidget(
+          _app(c, data: data, width: width, onIndex: onIndex),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      void listen() => c.addListener(() => seen.add(c.visibleRange));
+
+      testWidgets("notifies once, with the new range", (tester) async {
+        await show(tester, intSeries(0, 5));
+        listen();
+        await show(tester, intSeries(0, 7));
+        expect(seen, [(0, 7)]);
+        await show(tester, []);
+        expect(seen, [(0, 7), (0, 0)]);
+
+        await show(tester, intSeries(0, 600));
+        seen.clear();
+        await show(tester, intSeries(0, 600), width: 200);
+        expect(seen, [c.visibleRange]);
+        expect(c.visibleRange.$2, lessThan(30));
+      });
+
+      testWidgets("does not notify if the range stays the same", (
+        tester,
+      ) async {
+        await show(tester, intSeries(0, 600));
+        listen();
+        await show(tester, intSeries(0, 610));
+        expect(seen, isEmpty);
+      });
+
+      testWidgets("does not report the highlighted index again", (
+        tester,
+      ) async {
+        final reported = <int?>[];
+        await show(tester, intSeries(0, 5), onIndex: reported.add);
+        reported.clear();
+        await show(tester, intSeries(0, 7), onIndex: reported.add);
+        expect(reported, isEmpty);
+      });
+
+      testWidgets("a listener may rebuild the chart", (tester) async {
+        var data = intSeries(0, 5);
+        late StateSetter setState;
+        await tester.pumpWidget(
+          StatefulBuilder(
+            builder: (context, set) {
+              setState = set;
+              return ListenableBuilder(
+                listenable: c,
+                builder: (context, _) {
+                  seen.add(c.visibleRange);
+                  return _app(c, data: data);
+                },
+              );
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        setState(() => data = intSeries(0, 9));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(seen.last, (0, 9));
+      });
+
+      testWidgets("a controller that was replaced hears nothing", (
+        tester,
+      ) async {
+        await show(tester, intSeries(0, 5));
+        listen();
+        await tester.pumpWidget(_app(null, data: intSeries(0, 5)));
+        await tester.pumpWidget(_app(null, data: intSeries(0, 7)));
+        await tester.pumpAndSettle();
+        expect(seen, isEmpty);
+      });
+    });
+
     testWidgets("setting a value it already has does not notify", (
       tester,
     ) async {
