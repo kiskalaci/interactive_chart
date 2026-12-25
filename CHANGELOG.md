@@ -1,6 +1,8 @@
 ## Unreleased
 
 * Fixed a trackpad pinch over a chart in a browser doing nothing, and the wheel with Ctrl held on Windows and Linux. Both now zoom, on the axes too.
+* Fixed the value axis having no labels, and not zooming, for a flat series of very large values (from about 9e15).
+* Fixed missing or wrong value labels when the range of values is about 1e20 or more.
 * Fixed the wheel scrolling the page as well as zooming or panning a chart on it. The page now only gets a scroll the chart has no use for, for example when `zoomEnabled` is off and the chart is at its end.
 * Fixed `onVisibleRangeChanged` being called for crosshair moves, and not when new data or another size changed the range. It is now called whenever the range changes, and only then.
 * Fixed the crosshair staying on screen after `crosshairEnabled` was switched off.

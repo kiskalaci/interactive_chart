@@ -15,7 +15,7 @@ int valueDecimals(List<double> ticks) {
   // units in the last place (within rounding error). Relative, so a tiny step
   // is not mistaken for zero.
   bool whole(double scaled) {
-    final nearest = scaled.round();
+    final nearest = scaled.roundToDouble();
     return nearest != 0 && (scaled - nearest).abs() <= 1e-6 * nearest;
   }
 
@@ -40,8 +40,9 @@ List<double> niceValueTicks(double min, double max, {int targetCount = 5}) {
     return const [];
   }
   final rawStep = range / targetCount;
+  // A double, as 10 to the 19th and up do not fit in an int.
   final magnitude = math
-      .pow(10, (math.log(rawStep) / math.ln10).floor())
+      .pow(10.0, (math.log(rawStep) / math.ln10).floor())
       .toDouble();
   final residual = rawStep / magnitude;
   // 1/2/2.5/5/10 progression (R-AXIS-8): round the raw step up to the next.
