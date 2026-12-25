@@ -13,9 +13,16 @@ class InteractiveChartController extends ChangeNotifier {
     if (_ctx == ctx) {
       return;
     }
-    _ctx?.removeListener(notifyListeners);
+    _stopListening();
     _ctx = ctx;
     ctx.addListener(notifyListeners);
+    ctx.rangeChanges.addListener(notifyListeners);
+  }
+
+  // ignore: saropa_lints/require_notify_listeners -- nothing changed
+  void _stopListening() {
+    _ctx?.removeListener(notifyListeners);
+    _ctx?.rangeChanges.removeListener(notifyListeners);
   }
 
   /// Detaches from [ctx], if this controller is attached to it, so it stops
@@ -26,12 +33,15 @@ class InteractiveChartController extends ChangeNotifier {
     if (_ctx != ctx) {
       return;
     }
-    ctx.removeListener(notifyListeners);
+    _stopListening();
     _ctx = null;
   }
 
   bool get isAttached => _ctx != null;
 
+  /// The range of data that is in view, from the first index up to but not
+  /// including the second. Listeners are told when it changes, also by new data
+  /// or another size of the chart.
   IndexRange get visibleRange =>
       _ctx == null ? (0, 0) : (_ctx!.visibleStart, _ctx!.visibleEnd);
 
@@ -68,7 +78,7 @@ class InteractiveChartController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _ctx?.removeListener(notifyListeners);
+    _stopListening();
     super.dispose();
   }
 }

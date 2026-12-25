@@ -853,13 +853,12 @@ chart was gone was left attached to a disposed context. Charts now call the new
 `InteractiveChartController.detach`. Second bug found and fixed:
 `onVisibleRangeChanged` was called for crosshair moves, and not when new data or
 another size changed the range. It is now called when the range changes, and
-only then. The controller's own listeners still do not hear about data and size
-changes.
+only then. The controller's own listeners hear about those changes as well.
 
 | ID | Case | Expected | Lvl | Pri |
 |---|---|---|---|---|
 | TC-CTRL-01 | ✅ Getters before attach | `visibleRange == (0, 0)`, `slotExtent == 0`, `autoscale == true`, `highlightedIndex == null`; methods are no-ops | U | P0 |
-| TC-CTRL-02 | ✅ Listener notifications | Controller notifies on pan, zoom, highlight and autoscale changes | W | P0 |
+| TC-CTRL-02 | ✅ Listener notifications | Controller notifies on pan, zoom, highlight and autoscale changes, and when new data or another size changes the visible range | W | P0 |
 | TC-CTRL-03 | ✅ `setAutoscale(false/true)` | Reflected in `autoscale`; the y extent behaves accordingly | W | P0 |
 | TC-CTRL-04 | ✅ `jumpToLatest()` | Scrolls to the newest datum; slot extent unchanged | W | P0 |
 | TC-CTRL-05 | ✅ `jumpToLatest(slotExtent: 8)` after zooming | Slot extent 8, view ends at the newest datum (`test/jump_to_latest_test.dart`) | W | P0 |
