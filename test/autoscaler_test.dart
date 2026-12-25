@@ -98,6 +98,22 @@ void main() {
     expect(ctx.valueMin, lessThan(ctx.valueMax));
   });
 
+  test("leaves room around a flat series, however large", () {
+    for (final size in [0.0, 1e-300, 7.0, 1e9, 1e16, 2e18, 1e100, 1.7e308]) {
+      for (final value in [size, -size]) {
+        autoscaler.markDirty();
+        update([_RangeLayer((value, value))]);
+        expect(ctx.valueMin, lessThan(value), reason: "$value");
+        expect(ctx.valueMax, greaterThan(value), reason: "$value");
+        expect(ctx.valueMax.isFinite, isTrue, reason: "$value");
+      }
+    }
+    // The largest double has none, but must not end up at infinity.
+    autoscaler.markDirty();
+    update([_RangeLayer((double.maxFinite, double.maxFinite))]);
+    expect((ctx.valueMin, ctx.valueMax), (double.maxFinite, double.maxFinite));
+  });
+
   test("keeps the tallest reserved strip free, unless autoscale is off", () {
     final layers = [
       _RangeLayer((0, 100)),

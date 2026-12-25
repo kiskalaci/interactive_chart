@@ -76,6 +76,13 @@ Future<void> _wheel(WidgetTester tester, Offset at, Offset delta) async {
   await tester.pump();
 }
 
+/// One step of a trackpad pinch as a browser reports it.
+Future<void> _pinchSignal(WidgetTester tester, Offset at, double scale) async {
+  final pointer = TestPointer(1, PointerDeviceKind.trackpad)..hover(at);
+  await tester.sendEventToBinding(pointer.scale(scale));
+  await tester.pump();
+}
+
 /// Two-finger pinch about [center]. The span goes from [startSpan] to
 /// [endSpan] in [steps] equal steps while the midpoint travels by [pan].
 Future<void> _pinch(
@@ -535,6 +542,30 @@ void main() {
       await _wheel(tester, tester.getCenter(_chartFinder), const Offset(0, 90));
       expect(h.ctx.slotExtent, 8);
       expect(h.ctx.scrollOffset, closeTo(90, 0.001));
+    });
+  });
+
+  group("TC-GEST-17 a browser's trackpad pinch", () {
+    testWidgets("zooms by its scale, anchored at the pointer", (tester) async {
+      final h = await _pump(tester);
+      h.ctx.jumpTo(2000);
+      await tester.pump();
+      final index = h.ctx.fractionalIndexAtViewportX(120);
+      final at = tester.getTopLeft(_chartFinder) + const Offset(120, 100);
+      await _pinchSignal(tester, at, 1.5);
+      expect(h.ctx.slotExtent, closeTo(12, 1e-9));
+      expect(h.ctx.fractionalIndexAtViewportX(120), closeTo(index, 1e-6));
+      await _pinchSignal(tester, at, 0.5);
+      expect(h.ctx.slotExtent, closeTo(6, 1e-9));
+      expect(h.ctx.fractionalIndexAtViewportX(120), closeTo(index, 1e-6));
+      expect(h.controller.autoscale, isTrue);
+    });
+
+    testWidgets("does nothing with zoomEnabled: false", (tester) async {
+      final h = await _pump(tester, zoomEnabled: false);
+      await _pinchSignal(tester, tester.getCenter(_chartFinder), 1.5);
+      expect(h.ctx.slotExtent, 8);
+      expect(h.ctx.scrollOffset, 0);
     });
   });
 

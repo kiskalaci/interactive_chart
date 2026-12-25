@@ -59,8 +59,9 @@ class Autoscaler<T> {
     }
     var (lo, hi) = extent ?? (0.0, 1.0);
     if (lo == hi) {
-      lo -= 0.5;
-      hi += 0.5;
+      final margin = _flatMargin(lo);
+      lo -= margin;
+      hi += margin;
     }
     final pad = (hi - lo) * 0.05;
     final top = hi + pad;
@@ -69,6 +70,14 @@ class Autoscaler<T> {
     ctx
       ..reservedBottomFraction = reserved
       ..setValueExtent(top - (top - (lo - pad)) / (1 - reserved), top);
+  }
+
+  /// How far the extent of a flat series reaches to either side of its [value].
+  /// Grows with a very large one, as adding a half to that does not change it.
+  static double _flatMargin(double value) {
+    final margin = math.max(0.5, value.abs() * 1e-12);
+    // Next to the largest double there is no room for a margin.
+    return (value.abs() + 2 * margin).isFinite ? margin : 0;
   }
 
   /// The tallest strip a layer reserves at the bottom of the viewport.

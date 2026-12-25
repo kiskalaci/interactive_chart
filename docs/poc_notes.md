@@ -652,7 +652,9 @@ Behaviours the tests pin down, worth knowing when writing more:
   zooms the chart and leaves the page where it is. With `zoomEnabled: false` it
   pans the chart, and scrolls the page once the chart is at its end.
 - Trackpad pinch and two-finger pan arrive as `PointerPanZoom*` events and
-  work through the same scale handler.
+  work through the same scale handler. In a browser they arrive as wheel events
+  instead: a pan as `PointerScrollEvent`, a pinch (and `Ctrl` + wheel) as
+  `PointerScaleEvent`.
 
 | ID | Case | Expected | Lvl | Pri |
 |---|---|---|---|---|
@@ -674,6 +676,7 @@ Behaviours the tests pin down, worth knowing when writing more:
 | TC-GEST-14 | ✅ Fling / fast drag | Ends clamped, no overshoot past limits | W | P2 |
 | TC-GEST-15 | ✅ Chart inside a scrollable parent (`ListView`) | Horizontal drag pans the chart; vertical page scroll behaviour is defined and documented | W | P1 |
 | TC-GEST-16 | ✅ Wheel over a chart on a page that scrolls | Only the chart moves; the page gets what the chart has no use for (`test/wheel_in_page_test.dart`) | W | P0 |
+| TC-GEST-17 | ✅ A browser's trackpad pinch (`PointerScaleEvent`; fixed) | Zooms anchored at the pointer, on the axes too (`test/pinch_web_test.dart` sends a real one in Chrome) | W, I | P1 |
 
 ### 5. Axes and axis gutters (§7.1–7.2, R-ZOOM-2, R-SCROLL-6..8)
 
