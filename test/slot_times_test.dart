@@ -44,22 +44,22 @@ void main() {
   });
 
   group("prependedSince", () {
-    final old = intSeries(100, 200);
+    int prepended(List<int> data) =>
+        _times(data).prependedSince(oldFirst: 100, oldLength: 100);
 
     test("counts the items before the old first one", () {
-      expect(_times(intSeries(40, 200)).prependedSince(old), 60);
+      expect(prepended(intSeries(40, 200)), 60);
     });
 
     test("counts them when newer items arrived too", () {
-      expect(_times(intSeries(40, 230)).prependedSince(old), 60);
+      expect(prepended(intSeries(40, 230)), 60);
     });
 
     test("is zero for anything that is not a prepend", () {
-      expect(_times(intSeries(100, 230)).prependedSince(old), 0);
-      expect(_times(old).prependedSince(old), 0);
-      expect(_times(intSeries(100, 150)).prependedSince(old), 0);
-      expect(_times(intSeries(500, 900)).prependedSince(old), 0);
-      expect(_times(old).prependedSince(const []), 0);
+      expect(prepended(intSeries(100, 230)), 0);
+      expect(prepended(intSeries(100, 200)), 0);
+      expect(prepended(intSeries(100, 150)), 0);
+      expect(prepended(intSeries(500, 900)), 0);
     });
   });
 }

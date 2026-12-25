@@ -23,6 +23,9 @@ class TouchCrosshair {
   /// joins.
   PointerDownEvent? _down;
 
+  /// The touches that are down.
+  final _touches = <int>{};
+
   /// The long press has been recognised, and the crosshair follows the finger.
   bool get isDragging => _isDragging;
   bool _isDragging = false;
@@ -31,9 +34,13 @@ class TouchCrosshair {
     if (event.kind == PointerDeviceKind.mouse) {
       return;
     }
-    if (_down != null) {
-      // A second finger: this is a pinch, not a crosshair gesture.
-      _end(clear: true);
+    _touches.add(event.pointer);
+    if (_touches.length > 1) {
+      // Another finger: this is a pinch, not a crosshair gesture. It stays one
+      // until all are lifted, also when a finger is put down again.
+      if (_down != null) {
+        _end(clear: true);
+      }
       return;
     }
     _down = event;
@@ -57,6 +64,7 @@ class TouchCrosshair {
 
   /// [canTap] is false for a touch that already did something else.
   void pointerUp(PointerUpEvent event, {required bool canTap}) {
+    _touches.remove(event.pointer);
     final down = _down;
     if (down == null || event.pointer != down.pointer) {
       return;
@@ -70,8 +78,18 @@ class TouchCrosshair {
   }
 
   void pointerCancel(PointerCancelEvent event) {
+    _touches.remove(event.pointer);
     if (event.pointer == _down?.pointer) {
       _end(clear: _isDragging);
+    }
+  }
+
+  /// Forgets a touch that could still become a tap or a long press. One that
+  /// is dragging already goes on until it lifts, so that it does not turn into
+  /// a pan halfway.
+  void cancelPending() {
+    if (!_isDragging) {
+      _end(clear: false);
     }
   }
 

@@ -9,7 +9,8 @@ import "package:interactive_chart/src/time_axis/time_ticks.dart";
 /// change costs no more than it has to.
 ///
 /// It caches on two levels. The marks are looked up again only when the zoom
-/// bucket, the data length or the projected-slot count changes. What they are
+/// bucket, the data length, the first or last time or the projected-slot count
+/// changes. What they are
 /// selected from, the [TickCandidates], depends on the data and the projected
 /// count but not on the zoom, and is refreshed only when one of those changes.
 /// Panning and value-axis changes therefore cost nothing, a pure zoom costs at
@@ -34,6 +35,11 @@ class TimeTickCache<T> {
   /// taken to hold the same times; see [_refreshCandidates].
   List<T>? _source;
 
+  /// The data and revision last compared with [_candidates], so that a pan or
+  /// zoom does not look at the data's times again. See [_noticeOtherTimes].
+  List<T>? _seen;
+  int _seenRevision = -1;
+
   /// The projected-slot count [_candidates] were given.
   int _sourceProjected = -1;
 
@@ -54,17 +60,20 @@ class TimeTickCache<T> {
   ///
   /// [timeOf] is passed on every call rather than kept: callers often give the
   /// chart a new closure on each build, which must not count as a change.
+  /// [dataRevision] must change when [data] may have been edited in place.
   List<TickMark> marksFor({
     required List<T> data,
     required DateTime Function(T datum) timeOf,
     required double slotExtent,
     required int projectedSlotCount,
+    int dataRevision = 0,
   }) {
     if (data.isEmpty) {
       // Select again once there is data, even at the same zoom and length.
       _slotExtentBucket = null;
       return _marks = const [];
     }
+    _noticeOtherTimes(data: data, timeOf: timeOf, revision: dataRevision);
     final bucket = _quantizeSlotExtent(slotExtent);
     // The overscroll region grows and shrinks with the viewport width, so the
     // projected marks must follow (a window made wider needs labels further
@@ -88,6 +97,31 @@ class TimeTickCache<T> {
         projectedCount: projectedCount,
       ),
     ).marks;
+  }
+
+  /// Makes the marks be selected again if [data] is as long as the series they
+  /// are of but starts or ends at another time: another symbol or interval, or
+  /// a window that moved on. Looks at those two times only, and only when the
+  /// data may have changed, as a live price does this on every update.
+  void _noticeOtherTimes({
+    required List<T> data,
+    required DateTime Function(T datum) timeOf,
+    required int revision,
+  }) {
+    if (identical(data, _seen) && revision == _seenRevision) {
+      return;
+    }
+    _seen = data;
+    _seenRevision = revision;
+    final known = _candidates?.real;
+    if (known == null || known.length != data.length) {
+      return; // a change in length is noticed anyway
+    }
+    // non-empty: the caller returns early without data, and known is as long
+    if (timeOf(data.first) != known.first || timeOf(data.last) != known.last) {
+      _slotExtentBucket = null;
+      _source = null;
+    }
   }
 
   static double _quantizeSlotExtent(double slotExtent) {
@@ -126,7 +160,8 @@ class TimeTickCache<T> {
   ///   mapped and weighed again, and the selections made so far are dropped.
   ///
   /// "Same series" and "appended" are judged without scanning the data. A list
-  /// is the same series when it is the very same instance and length. It is
+  /// is the same series when it is the very same instance and length, with the
+  /// same first and last time ([_noticeOtherTimes]). It is
   /// an append when its first bar and the last bar already known have the
   /// times they had, and it is longer. An edit that changes neither of those
   /// two times, inside a list that stays the same instance or that grows,

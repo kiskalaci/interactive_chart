@@ -174,6 +174,41 @@ void main() {
     );
   });
 
+  group("the initial anchor waits for data", () {
+    for (final anchor in ChartAnchor.values) {
+      testWidgets("opened empty, ${anchor.name}", (tester) async {
+        final loaded = _bareHarness(anchor: anchor);
+        await tester.pumpWidget(loaded.app(intSeries(0, 500)));
+        await tester.pumpAndSettle();
+        final expected = loaded.controller.visibleRange;
+        await tester.pumpWidget(const SizedBox());
+
+        final h = _bareHarness(anchor: anchor);
+        await tester.pumpWidget(h.app(const []));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(h.app(intSeries(0, 500)));
+        await tester.pumpAndSettle();
+        expect(h.controller.visibleRange, expected);
+
+        // Emptied and filled again, as when switching to another symbol.
+        h.ctx.jumpTo(1000);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(h.app(const []));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(h.app(intSeries(0, 500)));
+        await tester.pumpAndSettle();
+        expect(h.controller.visibleRange, expected);
+
+        // From then on, more data leaves the view alone.
+        h.ctx.jumpTo(1000);
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(h.app(intSeries(0, 600)));
+        await tester.pumpAndSettle();
+        expect(h.ctx.scrollOffset, 1000);
+      });
+    }
+  });
+
   group("overscroll", () {
     testWidgets("TC-X-06 past the newest datum up to half the viewport", (
       tester,

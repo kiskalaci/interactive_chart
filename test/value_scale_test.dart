@@ -4,6 +4,7 @@
 // See docs/poc_notes.md.
 import "dart:math" as math;
 
+import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
@@ -337,6 +338,60 @@ void main() {
     });
   });
 
+  group("zooming the value axis in as far as it goes", () {
+    testWidgets("stops while the labels still differ, and zooms out again", (
+      tester,
+    ) async {
+      final h = ChartHarness<int>(
+        timeOf: minuteTime,
+        layers: () => [LineLayer<int>(valueOf: (i) => 100.0 + i % 7)],
+      );
+      await tester.pumpWidget(h.app(intSeries(0, 100)));
+      await tester.pumpAndSettle();
+
+      final axis = tester.getRect(find.byType(ValueAxisView));
+      final pointer = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(axis.topCenter + const Offset(0, 10));
+      Future<void> wheel(double dy) =>
+          tester.sendEventToBinding(pointer.scroll(Offset(0, dy)));
+
+      // Fast scrolling, for far longer than it takes to get to the limit.
+      for (var i = 0; i < 200; i++) {
+        await wheel(-240);
+        await tester.pump();
+      }
+      expect(tester.takeException(), isNull);
+      expect(h.controller.autoscale, isFalse);
+      final span = h.ctx.valueMax - h.ctx.valueMin;
+      expect(span, greaterThan(0));
+      expect(span, lessThan(1e-5));
+      final labels = [
+        for (final text in tester.widgetList<Text>(
+          find.descendant(
+            of: find.byType(ValueAxisView),
+            matching: find.byType(Text),
+          ),
+        ))
+          text.data,
+      ];
+      expect(labels.length, greaterThan(1));
+      expect(labels.toSet(), hasLength(labels.length));
+
+      await wheel(240);
+      await tester.pump();
+      expect(h.ctx.valueMax - h.ctx.valueMin, greaterThan(span));
+    });
+
+    test("an extent already narrower than the limit is not widened", () {
+      final ctx = InteractiveChartContext()
+        ..setViewportSize(800, 400)
+        ..setValueExtent(100, 100 + 1e-9);
+      final span = ctx.valueMax - ctx.valueMin;
+      ctx.zoomValueExtent(0.5, 100);
+      expect(ctx.valueMax - ctx.valueMin, span);
+    });
+  });
+
   group("TC-SCALE-10 yOf and valueOfViewportY are inverses", () {
     for (final (min, max) in [
       (0.0, 1.0),
@@ -447,6 +502,19 @@ void main() {
       expect(ticks, isNotEmpty);
       expect(ticks.first, lessThanOrEqualTo(43));
       expect(ticks.last, greaterThanOrEqualTo(41));
+    });
+
+    test("a range too narrow for its values ends", () {
+      // Adding the step to a tick here gives the same tick.
+      expect(
+        niceValueTicks(104.75, 104.75000000000001).length,
+        lessThanOrEqualTo(6),
+      );
+      // Not even one below and one above can be told apart from it.
+      const huge = 2e18;
+      expect(niceValueTicks(huge, huge), isEmpty);
+      expect(niceValueTicks(0, double.infinity), isEmpty);
+      expect(niceValueTicks(double.nan, 1), isEmpty);
     });
 
     test("target count changes the density", () {

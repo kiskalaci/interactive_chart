@@ -1,7 +1,7 @@
 import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
-import "package:flutter/painting.dart";
+import "package:flutter/gestures.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -193,7 +193,8 @@ class InteractiveChartContext extends ChangeNotifier {
 
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
-  /// visible candles stay exactly where they were.
+  /// visible candles stay exactly where they were, and the highlight with them.
+  /// Follow it with [refreshHighlight].
   // ignore: saropa_lints/require_notify_listeners -- runs during build
   void setSlotCount(int count, {int prepended = 0}) {
     if (slotCount == count) {
@@ -203,9 +204,17 @@ class InteractiveChartContext extends ChangeNotifier {
     if (_initialAnchorApplied) {
       _pin = null; // the data moved: the view no longer follows the edge
     }
+    if (count == 0) {
+      // Nothing is left of the old position, so new data opens like the first.
+      _initialAnchorApplied = false;
+    }
     if (_initialAnchorApplied && prepended > 0) {
       _scrollOffset += prepended * _slotExtent;
       _prependedSlots += prepended;
+      final highlighted = highlightedIndex;
+      if (highlighted != null) {
+        highlightedIndex = highlighted + prepended;
+      }
     }
     _applyInitialAnchorIfNeeded();
     _clampScroll();
@@ -213,11 +222,11 @@ class InteractiveChartContext extends ChangeNotifier {
   }
 
   /// Scrolls to [initialAnchor] the first time the viewport has a real size
-  /// — i.e. exactly once, so later data changes never reset pan/zoom
-  /// (R-DATA-9).
+  /// and there is data — i.e. once, so later data changes never reset pan/zoom
+  /// (R-DATA-9), unless the data was emptied in between.
   // ignore: saropa_lints/require_notify_listeners -- callers run in build
   void _applyInitialAnchorIfNeeded() {
-    if (_initialAnchorApplied || viewportWidth <= 0) {
+    if (_initialAnchorApplied || viewportWidth <= 0 || slotCount == 0) {
       return;
     }
     _initialAnchorApplied = true;
@@ -333,17 +342,76 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Zooms the value extent by [factor] around [anchorValue], switching out
   /// of autoscale into a manual extent (R-SCROLL-7) — the value-axis
   /// counterpart of [setSlotExtentAndScroll]'s anchored x zoom. `factor < 1`
-  /// shrinks the range (zoom in); `factor > 1` grows it (zoom out).
+  /// shrinks the range (zoom in); `factor > 1` grows it (zoom out). Zooming in
+  /// stops at [_minRelativeSpan].
   void zoomValueExtent(double factor, double anchorValue) {
     autoscale = false;
-    valueMin = anchorValue - (anchorValue - valueMin) * factor;
-    valueMax = anchorValue + (valueMax - anchorValue) * factor;
+    final limited = factor < 1 ? math.max(factor, _strongestZoomIn()) : factor;
+    valueMin = anchorValue - (anchorValue - valueMin) * limited;
+    valueMax = anchorValue + (valueMax - anchorValue) * limited;
     _notifyView();
+  }
+
+  /// The narrowest value extent that can be zoomed to, as a fraction of the
+  /// values in it. Much narrower, and a double cannot tell the axis' ticks
+  /// apart.
+  static const _minRelativeSpan = 1e-8;
+
+  /// The smallest factor that keeps the value extent from getting narrower
+  /// than [_minRelativeSpan]: 1 if it already is, as autoscale may set it.
+  double _strongestZoomIn() {
+    final span = valueMax - valueMin;
+    final narrowest =
+        math.max(valueMin.abs(), valueMax.abs()) * _minRelativeSpan;
+    return span > narrowest ? narrowest / span : 1;
   }
 
   /// Lets the owning widget announce state that changed outside of a
   /// gesture (e.g. the very first layout) to controller/callback listeners.
   void announce() => _notifyView();
+
+  /// Brings the highlight in line with a new slot count: it goes if its datum
+  /// did, and a projected slot may have a datum by now. Like the other changes
+  /// made during a build it tells nobody; see [announceHighlight].
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
+  void refreshHighlight(DateTime? Function(int index) projectedTimeAt) {
+    final index = highlightedIndex;
+    if (index == null) {
+      return;
+    }
+    if (highlightedProjectedTime == null && index >= slotCount) {
+      dropHighlight();
+    } else {
+      highlightedProjectedTime = projectedTimeAt(index);
+    }
+  }
+
+  /// Removes the highlight during a build, without telling anybody.
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
+  void dropHighlight() {
+    highlightedIndex = null;
+    highlightedProjectedTime = null;
+    pointer = null;
+  }
+
+  /// The last wheel or trackpad event that something on top of the chart took.
+  PointerEvent? _claimedSignal;
+
+  /// Keeps the chart from zooming or panning on [event]. For something on top
+  /// of the layers that scrolls itself, which gets the event first.
+  // ignore: use_setters_to_change_properties -- stores the original event
+  void claimSignal(PointerSignalEvent event) =>
+      _claimedSignal = event.original ?? event;
+
+  bool isClaimed(PointerSignalEvent event) =>
+      identical(_claimedSignal, event.original ?? event);
+
+  /// Like [announce], for a highlight that changed during a build. Call it
+  /// after the frame, as a listener may set state.
+  void announceHighlight() {
+    _highlight.fire();
+    notifyListeners();
+  }
 
   /// The single `xOf` every layer must use (R-SCALE-2) — index to viewport
   /// pixel, centred on the slot. Time always runs left-to-right; only the

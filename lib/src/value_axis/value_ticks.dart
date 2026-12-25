@@ -29,10 +29,16 @@ int valueDecimals(List<double> ticks) {
 }
 
 /// "Nice" step value-axis ticks (R-AXIS-8: 1/2/2.5/5/10 progression).
+///
+/// None for a range that is not finite, or too narrow for its values to be
+/// told apart from each other.
 List<double> niceValueTicks(double min, double max, {int targetCount = 5}) {
   final lo = min == max ? min - 1 : min;
   final hi = min == max ? max + 1 : max;
   final range = hi - lo;
+  if (!range.isFinite || range <= 0) {
+    return const [];
+  }
   final rawStep = range / targetCount;
   final magnitude = math
       .pow(10, (math.log(rawStep) / math.ln10).floor())
@@ -52,11 +58,20 @@ List<double> niceValueTicks(double min, double max, {int targetCount = 5}) {
     niceResidual = 1;
   }
   final step = niceResidual * magnitude;
-  final start = (lo / step).ceil() * step;
+  final first = (lo / step).ceilToDouble();
 
+  // Counted, not stepped from tick to tick: in a very narrow range, adding the
+  // step to a value can give the same value, and such a loop never ends. The
+  // step is at least a [targetCount]th of the range, so there are no more.
   final ticks = <double>[];
-  for (var v = start; v <= hi + step * 1e-6; v += step) {
-    ticks.add(v);
+  for (var i = 0; i <= targetCount; i++) {
+    final v = (first + i) * step;
+    if (!(v <= hi + step * 1e-6)) {
+      break;
+    }
+    if (ticks.isEmpty || v > ticks.last) {
+      ticks.add(v);
+    }
   }
   return ticks;
 }

@@ -35,6 +35,12 @@ class ScrollGuardImpl implements ScrollGuard {
 
   @override
   void dispose() {
-    web.window.removeEventListener("wheel", _listener);
+    // Without the same `capture` as when it was added, the browser does not
+    // find the listener and keeps it.
+    web.window.removeEventListener(
+      "wheel",
+      _listener,
+      web.EventListenerOptions(capture: true),
+    );
   }
 }

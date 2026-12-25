@@ -86,6 +86,16 @@ class _ChartGesturesState extends State<ChartGestures>
   }
 
   @override
+  void didUpdateWidget(ChartGestures oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.crosshairEnabled && oldWidget.crosshairEnabled) {
+      // The chart itself removes the crosshair that is there.
+      _hoverPosition = null;
+      _touchCrosshair.cancelPending();
+    }
+  }
+
+  @override
   void dispose() {
     _scrollGuard.dispose();
     _ctx.viewChanges.removeListener(_onViewChanged);
@@ -187,7 +197,7 @@ class _ChartGesturesState extends State<ChartGestures>
     if (event is PointerScrollInertiaCancelEvent) {
       _momentum.stop(); // fingers put back on the trackpad
     }
-    if (event is! PointerScrollEvent) {
+    if (event is! PointerScrollEvent || _ctx.isClaimed(event)) {
       return;
     }
     _momentum.stop();

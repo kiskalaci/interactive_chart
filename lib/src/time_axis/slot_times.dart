@@ -38,14 +38,14 @@ class SlotTimes<T> {
     );
   }
 
-  /// How many items were inserted before the first datum of [oldData]
-  /// (R-DATA-10), found by binary-searching its timestamp in this ascending
-  /// series. Zero unless older data really was prepended.
-  int prependedSince(List<T> oldData) {
-    if (oldData.isEmpty || data.length <= oldData.length) {
+  /// How many items were inserted before [oldFirst] (R-DATA-10), the first of
+  /// the [oldLength] items there were, found by binary-searching its timestamp
+  /// in this ascending series. Zero unless older data really was prepended.
+  int prependedSince({required T oldFirst, required int oldLength}) {
+    if (data.length <= oldLength) {
       return 0;
     }
-    final target = timeOf(oldData.first);
+    final target = timeOf(oldFirst);
     var lo = 0;
     var hi = data.length;
     while (lo < hi) {
