@@ -1,7 +1,7 @@
 // Test plan section 9: crosshair and readouts (TC-CROSS-*). TC-CROSS-06 is in
 // test/known_gaps_test.dart. See docs/poc_notes.md.
 import "package:flutter/gestures.dart";
-import "package:flutter/widgets.dart";
+import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
 
@@ -319,6 +319,66 @@ void main() {
       expect(_badges, findsNothing);
     });
 
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      testWidgets("switched off while it shows, ${kind.name}", (tester) async {
+        final reported = <int?>[];
+        Widget app({required bool enabled, int count = 400}) => MaterialApp(
+          home: InteractiveChart<int>(
+            data: intSeries(0, count),
+            timeOf: minuteTime,
+            initialAnchor: ChartAnchor.left,
+            crosshairEnabled: enabled,
+            onIndexHighlighted: reported.add,
+            layers: [_crosshair()],
+          ),
+        );
+        await tester.pumpWidget(app(enabled: true));
+        await tester.pumpAndSettle();
+        final at = tester.getCenter(_chartFinder);
+        if (kind == PointerDeviceKind.touch) {
+          await tester.tapAt(at);
+        } else {
+          await _hover(tester, at);
+        }
+        await tester.pumpAndSettle();
+        expect(_lines, findsNWidgets(2));
+        expect(reported.last, isNotNull);
+
+        await tester.pumpWidget(app(enabled: false));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(_lines, findsNothing);
+        expect(_badges, findsNothing);
+        expect(reported.last, isNull);
+
+        // It does not come back by itself either.
+        await tester.pumpWidget(app(enabled: true));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(app(enabled: true, count: 410));
+        await tester.pumpAndSettle();
+        expect(_lines, findsNothing);
+      });
+    }
+
+    testWidgets("switched off during a touch, the touch still pans", (
+      tester,
+    ) async {
+      final on = _chart();
+      final off = _chart(crosshairEnabled: false);
+      await tester.pumpWidget(on.app(intSeries(0, 400)));
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(tester.getCenter(_chartFinder));
+      await tester.pumpWidget(off.app(intSeries(0, 400)));
+      await tester.pump(const Duration(milliseconds: 700));
+      await finger.moveBy(const Offset(-60, 0));
+      await finger.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(off.ctx.scrollOffset, closeTo(120, 1));
+      expect(_lines, findsNothing);
+      await finger.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets("panning and zooming still work", (tester) async {
       final h = await _pump(tester, crosshairEnabled: false);
       await tester.drag(_chartFinder, const Offset(-200, 0));
@@ -346,6 +406,92 @@ void main() {
       await _hover(tester, _slotPoint(tester, h, 12));
       expect(_lines, findsOneWidget);
       expect(_badgeTexts(tester), hasLength(1)); // the time badge
+    });
+  });
+
+  testWidgets("a finger replaced during a pinch brings up no crosshair", (
+    tester,
+  ) async {
+    final h = await _pump(tester);
+    final centre = tester.getCenter(_chartFinder);
+    final first = await tester.startGesture(centre, pointer: 11);
+    final second = await tester.startGesture(
+      centre + const Offset(80, 0),
+      pointer: 12,
+    );
+    await second.up();
+    final third = await tester.startGesture(
+      centre + const Offset(90, 0),
+      pointer: 13,
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(h.controller.highlightedIndex, isNull);
+    await first.up();
+    await third.up();
+    await tester.pumpAndSettle();
+    expect(h.controller.highlightedIndex, isNull);
+
+    // With every finger lifted, a touch places it again.
+    await tester.tapAt(_slotPoint(tester, h, 12));
+    await tester.pumpAndSettle();
+    expect(h.controller.highlightedIndex, 12);
+  });
+
+  group("the highlighted slot when the data changes", () {
+    late List<int?> reported;
+    Widget app(int count) => MaterialApp(
+      home: InteractiveChart<int>(
+        data: intSeries(0, count),
+        timeOf: minuteTime,
+        initialAnchor: ChartAnchor.left,
+        onIndexHighlighted: reported.add,
+        layers: [_crosshair()],
+      ),
+    );
+    setUp(() => reported = []);
+
+    testWidgets("its bar is removed: no index past the data", (tester) async {
+      await tester.pumpWidget(app(400));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(_chartFinder));
+      await tester.pumpAndSettle();
+      expect(reported.last, greaterThan(10));
+
+      reported.clear();
+      await tester.pumpWidget(app(10));
+      await tester.pumpAndSettle();
+      expect(reported, isNotEmpty);
+      expect(reported.toSet(), {null});
+      expect(_lines, findsNothing);
+    });
+
+    testWidgets("its bar is still there: it stays", (tester) async {
+      await tester.pumpWidget(app(400));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getTopLeft(_chartFinder) + const Offset(60, 9));
+      await tester.pumpAndSettle();
+      final index = reported.last!;
+      await tester.pumpWidget(app(index + 1));
+      await tester.pumpAndSettle();
+      expect(reported.last, index);
+      expect(_lines, findsNWidgets(2));
+    });
+
+    testWidgets("a new bar fills the empty slot it is on", (tester) async {
+      await tester.pumpWidget(app(10));
+      await tester.pumpAndSettle();
+      // Slots are 8 px wide: the third one after the newest bar.
+      await _hover(
+        tester,
+        tester.getTopLeft(_chartFinder) + const Offset(12 * 8 + 4, 100),
+      );
+      expect(reported.last, isNull);
+      expect(_lines, findsOneWidget);
+
+      await tester.pumpWidget(app(13));
+      await tester.pumpAndSettle();
+      expect(reported.last, 12);
+      expect(_lines, findsNWidgets(2));
     });
   });
 

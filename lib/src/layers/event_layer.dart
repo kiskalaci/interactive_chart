@@ -255,7 +255,11 @@ class _EventLayerViewState<T> extends State<_EventLayerView<T>> {
             key: EventLayer.overlayKey,
             behavior: HitTestBehavior.opaque,
             onTap: () {},
-            child: card,
+            // Nor does the wheel zoom the chart behind a card that scrolls.
+            child: Listener(
+              onPointerSignal: widget.ctx.claimSignal,
+              child: card,
+            ),
           ),
         ),
       ],

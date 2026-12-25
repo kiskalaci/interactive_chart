@@ -197,6 +197,7 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
     super.didUpdateWidget(oldWidget);
     _autoscaler.markDirty();
     _ctx.bumpDataRevision();
+    final highlight = (_ctx.highlightedIndex, _ctx.highlightedProjectedTime);
     // Compared with what the chart last saw, not with the old widget's data:
     // that is the same list when it was changed in place.
     if (widget.data.length != _ctx.slotCount) {
@@ -208,16 +209,19 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
               oldFirst: first.datum,
               oldLength: _ctx.slotCount,
             );
-      final highlighted = _ctx.highlightedIndex;
-      _ctx.setSlotCount(widget.data.length, prepended: prepended);
-      if (_ctx.highlightedIndex != highlighted) {
-        // After the frame, as a listener may set state.
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) {
-            _ctx.announceHighlight();
-          }
-        });
-      }
+      _ctx
+        ..setSlotCount(widget.data.length, prepended: prepended)
+        ..refreshHighlight(_slotTimes.projectedTimeAt);
+    }
+    if (!widget.crosshairEnabled && oldWidget.crosshairEnabled) {
+      _ctx.dropHighlight();
+    }
+    if (highlight != (_ctx.highlightedIndex, _ctx.highlightedProjectedTime)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _ctx.announceHighlight();
+        }
+      });
     }
     _rememberFirst();
     if (widget.controller != oldWidget.controller) {

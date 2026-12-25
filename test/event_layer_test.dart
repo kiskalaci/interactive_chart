@@ -1,5 +1,6 @@
 // EventLayer: icons for financial events, and the details card opened by
 // tapping one. See docs/poc_notes.md.
+import "package:flutter/gestures.dart";
 import "package:material_ui/material_ui.dart";
 import "package:flutter_test/flutter_test.dart" hide testWidgets;
 import "package:interactive_chart/interactive_chart.dart";
@@ -308,6 +309,59 @@ void main() {
       await tester.tap(find.text("X"));
       await tester.pumpAndSettle();
       expect(find.byKey(EventLayer.overlayKey), findsNothing);
+    });
+
+    testWidgets("a long description scrolls inside a small chart", (
+      tester,
+    ) async {
+      const last = "THE END";
+      final h = _harness([
+        _event(3, description: "${"A long story. " * 60}$last"),
+      ]);
+      await tester.pumpWidget(
+        h.app(List.generate(30, (i) => i), width: 340, height: 160),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.paid));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      final chart = tester.getRect(_chartFinder);
+      final card = find.byKey(EventLayer.overlayKey);
+      expect(chart.expandToInclude(tester.getRect(card)), chart);
+      final close = tester.getRect(find.byKey(EventLayer.closeButtonKey));
+      final text = find.textContaining(last);
+      final before = tester.getRect(text);
+
+      // The wheel scrolls the card, even at its end, and not the chart.
+      final zoom = h.ctx.slotExtent;
+      final pointer = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(tester.getCenter(card));
+      for (var i = 0; i < 40; i++) {
+        await tester.sendEventToBinding(pointer.scroll(const Offset(0, 100)));
+        await tester.pump();
+      }
+      expect(h.ctx.slotExtent, zoom);
+      expect(tester.getRect(text).bottom, lessThan(before.bottom));
+      expect(chart.contains(tester.getRect(text).bottomCenter), isTrue);
+      expect(tester.getRect(find.byKey(EventLayer.closeButtonKey)), close);
+
+      // So does a finger.
+      final offset = h.ctx.scrollOffset;
+      final end = tester.getRect(text);
+      await tester.drag(card, const Offset(0, 60));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(text).top, greaterThan(end.top));
+      expect(h.ctx.scrollOffset, offset);
+      expect(h.controller.autoscale, isTrue);
+
+      // Beside the card, the wheel zooms the chart as before.
+      await tester.sendEventToBinding(
+        pointer.hover(chart.topLeft + const Offset(4, 4)),
+      );
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 100)));
+      await tester.pump();
+      expect(h.ctx.slotExtent, lessThan(zoom));
     });
 
     testWidgets("overlayBuilder replaces the card", (tester) async {

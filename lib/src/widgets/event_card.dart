@@ -3,7 +3,8 @@ import "package:interactive_chart/src/typedefs/chart_event.dart";
 import "package:interactive_chart/src/typedefs/event_overlay_config.dart";
 import "package:interactive_chart/src/widgets/close_glyph.dart";
 
-/// The default details card of an event, with its close button.
+/// The default details card of an event, with its close button. A description
+/// that is too long for the chart scrolls.
 class EventCard extends StatelessWidget {
   const EventCard({
     required this.event,
@@ -55,10 +56,15 @@ class EventCard extends StatelessWidget {
               ),
             ],
           ),
-          Text(
-            event.description,
-            style: config.descriptionStyle,
-            softWrap: true,
+          Flexible(
+            child: SingleChildScrollView(
+              primary: false,
+              child: Text(
+                event.description,
+                style: config.descriptionStyle,
+                softWrap: true,
+              ),
+            ),
           ),
         ],
       ),

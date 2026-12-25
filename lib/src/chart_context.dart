@@ -1,7 +1,7 @@
 import "dart:math" as math;
 
 import "package:flutter/foundation.dart";
-import "package:flutter/painting.dart";
+import "package:flutter/gestures.dart";
 import "package:interactive_chart/src/chart_anchor.dart";
 import "package:interactive_chart/src/painting/pixel_snap.dart";
 import "package:interactive_chart/src/time_axis/time_axis_placement.dart";
@@ -194,7 +194,7 @@ class InteractiveChartContext extends ChangeNotifier {
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
   /// visible candles stay exactly where they were, and the highlight with them.
-  /// Call [announceHighlight] after the build if that moved the highlight.
+  /// Follow it with [refreshHighlight].
   // ignore: saropa_lints/require_notify_listeners -- runs during build
   void setSlotCount(int count, {int prepended = 0}) {
     if (slotCount == count) {
@@ -370,8 +370,44 @@ class InteractiveChartContext extends ChangeNotifier {
   /// gesture (e.g. the very first layout) to controller/callback listeners.
   void announce() => _notifyView();
 
-  /// Like [announce], for a highlight whose index changed because older data
-  /// was put in front of it.
+  /// Brings the highlight in line with a new slot count: it goes if its datum
+  /// did, and a projected slot may have a datum by now. Like the other changes
+  /// made during a build it tells nobody; see [announceHighlight].
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
+  void refreshHighlight(DateTime? Function(int index) projectedTimeAt) {
+    final index = highlightedIndex;
+    if (index == null) {
+      return;
+    }
+    if (highlightedProjectedTime == null && index >= slotCount) {
+      dropHighlight();
+    } else {
+      highlightedProjectedTime = projectedTimeAt(index);
+    }
+  }
+
+  /// Removes the highlight during a build, without telling anybody.
+  // ignore: saropa_lints/require_notify_listeners -- runs during build
+  void dropHighlight() {
+    highlightedIndex = null;
+    highlightedProjectedTime = null;
+    pointer = null;
+  }
+
+  /// The last wheel or trackpad event that something on top of the chart took.
+  PointerEvent? _claimedSignal;
+
+  /// Keeps the chart from zooming or panning on [event]. For something on top
+  /// of the layers that scrolls itself, which gets the event first.
+  // ignore: use_setters_to_change_properties -- stores the original event
+  void claimSignal(PointerSignalEvent event) =>
+      _claimedSignal = event.original ?? event;
+
+  bool isClaimed(PointerSignalEvent event) =>
+      identical(_claimedSignal, event.original ?? event);
+
+  /// Like [announce], for a highlight that changed during a build. Call it
+  /// after the frame, as a listener may set state.
   void announceHighlight() {
     _highlight.fire();
     notifyListeners();

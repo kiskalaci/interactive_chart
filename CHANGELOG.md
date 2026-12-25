@@ -1,5 +1,9 @@
 ## Unreleased
 
+* Fixed the crosshair staying on screen after `crosshairEnabled` was switched off.
+* Fixed `onIndexHighlighted` reporting an index past the end of the data after bars were removed, and not reporting a new bar that arrived under the crosshair.
+* Fixed the crosshair showing up when a finger was lifted and put down again during a pinch.
+* Fixed the card of `EventLayer` overflowing when the description is too long for the chart. The description now scrolls, and the wheel over a card no longer zooms the chart behind it.
 * Fixed the crosshair moving to another bar when older data was loaded in front of the highlighted one. `onIndexHighlighted` and the controller now report the bar's new index.
 * Fixed an error when `EventLayer.events` held the same event twice. Each now gets its own icon.
 * Fixed the app hanging until it ran out of memory when the value axis was zoomed in very far. Zooming in now stops while the axis labels can still be told apart.
