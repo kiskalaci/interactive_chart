@@ -137,16 +137,15 @@ int inferModalIntervalSeconds(List<DateTime> real, {int sampleSize = 100}) {
       24 * 60 * 60;
 }
 
-/// Projects [count] time points past the end of [real], stepped
-/// calendar-day-aware with weekend skipping for day-or-coarser series
-/// (R-TIME-21/22, simplified: exact for minute/hour/day cadences, not
-/// calendar-month arithmetic). Computes the modal interval once, so this is
-/// O(sampleSize + count) rather than O(count * sampleSize).
+/// Projects [count] time points past the end of [real] (R-TIME-21/22): by
+/// calendar months for a monthly or coarser series, by calendar days for one of
+/// whole days, and by the interval for any other. A series of a day or coarser
+/// skips the weekend days it has no bars on itself. Computes the modal interval
+/// once, so this is O(sampleSize + count) rather than O(count * sampleSize).
 List<DateTime> projectTimes(
   List<DateTime> real,
   int count, {
   int sampleSize = 100,
-  bool skipWeekends = true,
 }) {
   if (count <= 0) {
     return const [];
@@ -157,7 +156,6 @@ List<DateTime> projectTimes(
   }
 
   final modalSeconds = inferModalIntervalSeconds(real, sampleSize: sampleSize);
-  final isDailyPlus = modalSeconds >= 24 * 60 * 60;
 
   // Monthly or coarser cadences (R-TIME-21): step by calendar months from the
   // last real datum, so Jan 31 -> Feb 28/29 -> Mar 31 rather than drifting
@@ -169,19 +167,47 @@ List<DateTime> projectTimes(
     return [for (var i = 1; i <= count; i++) _addMonths(real.last, months * i)];
   }
 
+  if (modalSeconds < day) {
+    return [
+      for (var i = 1; i <= count; i++)
+        real.last.add(Duration(seconds: modalSeconds * i)),
+    ];
+  }
+
+  final closed = _closedWeekendDays(real, sampleSize: sampleSize);
+  final step = Duration(seconds: modalSeconds);
   var t = real.last;
   final result = <DateTime>[];
   for (var i = 0; i < count; i++) {
-    t = t.add(Duration(seconds: modalSeconds));
-    if (isDailyPlus && skipWeekends) {
-      while (t.weekday == DateTime.saturday || t.weekday == DateTime.sunday) {
-        t = t.add(const Duration(days: 1));
-      }
+    t = _addDays(t.add(step - Duration(days: step.inDays)), step.inDays);
+    while (closed.contains(t.weekday)) {
+      t = _addDays(t, 1);
     }
     result.add(t);
   }
   return result;
 }
+
+/// The weekend days on which the series has no bars, judged by its last
+/// [sampleSize]: both for most exchanges, none for a market that is always
+/// open, and only Saturday for one that opens on Sunday evening. A day also
+/// counts as closed if it has less than half as many bars as the busiest day of
+/// the week, so a rare special session does not open every weekend after it.
+Set<int> _closedWeekendDays(List<DateTime> real, {required int sampleSize}) {
+  final bars = List.filled(DateTime.daysPerWeek + 1, 0);
+  for (var i = math.max(0, real.length - sampleSize); i < real.length; i++) {
+    bars[real[i].weekday]++;
+  }
+  final busiest = bars.fold(0, math.max);
+  return {
+    for (final day in const [DateTime.saturday, DateTime.sunday])
+      if (bars[day] * 2 < busiest) day,
+  };
+}
+
+/// [t] moved forward by [days] calendar days, keeping the time of day. Adding
+/// 24 hours would not, on a day the clocks change.
+DateTime _addDays(DateTime t, int days) => t.copyWith(day: t.day + days);
 
 /// [t] moved forward by [months] calendar months, keeping the time of day
 /// and clamping the day to the target month's length (Jan 31 + 1 month is
@@ -213,11 +239,5 @@ DateTime projectTime(
   List<DateTime> real,
   int slotsAfterLast, {
   int sampleSize = 100,
-  bool skipWeekends = true,
   // non-empty: callers pass slotsAfterLast > 0
-}) => projectTimes(
-  real,
-  slotsAfterLast,
-  sampleSize: sampleSize,
-  skipWeekends: skipWeekends,
-).last;
+}) => projectTimes(real, slotsAfterLast, sampleSize: sampleSize).last;

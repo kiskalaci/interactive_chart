@@ -10,6 +10,8 @@
 * Fixed a `RangeError`, or new bars not showing, when the `data` list was changed in place instead of being replaced.
 * Fixed a chart that was opened without data showing the oldest bars once it had some. `initialAnchor` now applies when data first arrives, and again after the data was emptied.
 * Fixed the time labels staying those of the old series when the data was replaced by a series of the same length, such as another interval, or one with other times only in the middle.
+* Fixed the days shown past the newest bar always skipping weekends. A daily series now skips only the weekend days its history has no bars on, so a market that is always open gets every day.
+* Fixed those days being an hour off, or one of them showing twice, after the clocks change when the times are local.
 * Fixed every chart in a browser leaving its wheel listener on the page after it was removed.
 * Fixed the time labels staying away after the data was emptied and filled again with the same number of items at the same zoom.
 * Stopping a glide no longer rebuilds the layers.

@@ -88,7 +88,7 @@ Three rules keep it fast:
   replaces month replaces day at boundaries), a stable superset so panning
   never changes the mark set, quantised slot extent so a pinch doesn't
   flicker it, and projection into the overscroll region with modal-interval
-  inference and weekend skipping.
+  inference. A daily series skips the weekend days its history has no bars on.
 - **Layers** (§8) — `GridLayer`, `LineLayer`, `CandleLayer`, `OhlcLayer`, `HistogramLayer`,
   `CrosshairLayer`, `PriceTagLayer`, `EventLayer`, each declaring (or opting out of) autoscale extent
   contribution. Each layer returns a widget, so layers compose with the rest
@@ -341,8 +341,8 @@ building all of §1–16 is a multi-milestone effort (see requirements.md §14):
   (R-TIME-8); interval projection is calendar-day-accurate for
   daily-or-finer series and calendar-month-accurate for monthly-or-coarser
   ones (Jan 31 → Feb 28/29 → Mar 31, quarterly, yearly). Cadences between a
-  day and 28 days (e.g. weekly) use fixed steps with no weekend skipping,
-  and a 28-day cadence is treated as monthly.
+  day and 28 days (e.g. weekly) step by that many days, and a 28-day cadence
+  is treated as monthly.
 - **No log value scale** (R-SCALE-5), **no value-axis pan** (a plain vertical
   drag on the value axis always zooms per R-SCROLL-7; a dedicated pan gesture
   is not implemented), **no keyboard navigation** (R-INT-5).
@@ -739,6 +739,8 @@ mark set after appending a bar that matches the projection is identical
 | TC-PROJ-04 | ✅ Fewer than 2 points | Falls back to 1 day | U | P1 |
 | TC-PROJ-05 | ✅ Sample size limit | Only the trailing `sampleSize` deltas are used | U | P2 |
 | TC-PROJ-06 | ✅ `projectTimes` on daily data | Steps by a day and skips Saturday and Sunday | U | P0 |
+| TC-PROJ-06b | ✅ Weekend days follow the history (fixed; `requirements.md` question 10) | Both are projected for a market that is always open, only Sunday for one that opens then; a rare special session changes nothing | U | P0 |
+| TC-PROJ-06c | ✅ Daily bars in local time when the clocks change (R-TIME-21, fixed) | Every projected day once, at the same time of day | U | P1 |
 | TC-PROJ-07 | ✅ `projectTimes` on intraday data | Fixed-step, no weekend skipping | U | P0 |
 | TC-PROJ-08 | ✅ `projectTimes` with empty data | Daily steps from now, no exception (inject the clock to test) | U | P2 |
 | TC-PROJ-09 | ✅ (fixed) Monthly series across Jan 31 → Feb 28 and a leap February (R-TIME-21) | Spec: calendar-correct. Current code: fixed-duration steps | U | P1 |
