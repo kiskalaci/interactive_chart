@@ -3,6 +3,7 @@ import "dart:math" as math;
 import "package:flutter/gestures.dart";
 import "package:flutter/widgets.dart";
 import "package:interactive_chart/src/chart_context.dart";
+import "package:interactive_chart/src/gestures/wheel_scroll.dart";
 import "package:interactive_chart/src/layer.dart";
 import "package:interactive_chart/src/time_axis/time_axis.dart";
 import "package:interactive_chart/src/time_axis/time_axis_config.dart";
@@ -65,10 +66,13 @@ class TimeAxisGutter<T> extends StatelessWidget {
   }
 
   void _onPointerSignal(PointerSignalEvent event) {
-    if (event is PointerScrollEvent) {
-      ctx.zoomAt(
-        event.localPosition.dx,
-        math.exp(-event.scrollDelta.dy * 0.0015),
+    if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+      takeWheelScroll(
+        event,
+        () => ctx.zoomAt(
+          event.localPosition.dx,
+          math.exp(-event.scrollDelta.dy * 0.0015),
+        ),
       );
     }
   }

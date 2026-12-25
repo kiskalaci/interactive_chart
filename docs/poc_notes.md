@@ -645,8 +645,9 @@ Behaviours the tests pin down, worth knowing when writing more:
   size.
 - Inside a vertical `ListView`, a vertical drag over the chart scrolls the
   page (the list's drag recogniser wins at 18 px), so vertical value panning
-  is not available there; a horizontal drag still pans the chart, and the
-  wheel still zooms it.
+  is not available there; a horizontal drag still pans the chart. The wheel
+  zooms the chart and leaves the page where it is. With `zoomEnabled: false` it
+  pans the chart, and scrolls the page once the chart is at its end.
 - Trackpad pinch and two-finger pan arrive as `PointerPanZoom*` events and
   work through the same scale handler.
 
@@ -669,6 +670,7 @@ Behaviours the tests pin down, worth knowing when writing more:
 | TC-GEST-13 | ✅ Trackpad pinch (`PointerPanZoom*` events on desktop) | Zooms anchored, same as touch pinch | W | P1 |
 | TC-GEST-14 | ✅ Fling / fast drag | Ends clamped, no overshoot past limits | W | P2 |
 | TC-GEST-15 | ✅ Chart inside a scrollable parent (`ListView`) | Horizontal drag pans the chart; vertical page scroll behaviour is defined and documented | W | P1 |
+| TC-GEST-16 | ✅ Wheel over a chart on a page that scrolls | Only the chart moves; the page gets what the chart has no use for (`test/wheel_in_page_test.dart`) | W | P0 |
 
 ### 5. Axes and axis gutters (§7.1–7.2, R-ZOOM-2, R-SCROLL-6..8)
 

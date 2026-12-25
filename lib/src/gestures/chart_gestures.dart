@@ -6,6 +6,7 @@ import "package:interactive_chart/src/chart_context.dart";
 import "package:interactive_chart/src/gestures/momentum_pan.dart";
 import "package:interactive_chart/src/gestures/pan_zoom_gesture.dart";
 import "package:interactive_chart/src/gestures/touch_crosshair.dart";
+import "package:interactive_chart/src/gestures/wheel_scroll.dart";
 import "package:interactive_chart/src/web/scroll_guard.dart";
 
 /// Everything a pointer can do on the viewport: panning, zooming, gliding on
@@ -200,7 +201,6 @@ class _ChartGesturesState extends State<ChartGestures>
     if (event is! PointerScrollEvent || _ctx.isClaimed(event)) {
       return;
     }
-    _momentum.stop();
     final dx = event.scrollDelta.dx;
     final dy = event.scrollDelta.dy;
     // TradingView-style: a vertical-dominant wheel/trackpad scroll zooms x,
@@ -208,11 +208,21 @@ class _ChartGesturesState extends State<ChartGestures>
     // needed. A horizontal-dominant scroll (trackpad, or shift+wheel) pans x
     // instead; vertical panning stays drag-only (see PanZoomGesture).
     if (widget.zoomEnabled && dy != 0 && dy.abs() >= dx.abs()) {
-      _ctx.zoomAt(event.localPosition.dx, math.exp(-dy * 0.0015));
-    } else if (widget.panEnabled) {
-      // Zoom disabled, or a horizontal-dominant scroll: pan instead, falling
-      // back to `dy` for mice with no horizontal scroll axis.
-      _ctx.panBy(dx != 0 ? dx : dy);
+      takeWheelScroll(event, () {
+        _momentum.stop();
+        _ctx.zoomAt(event.localPosition.dx, math.exp(-dy * 0.0015));
+      });
+      return;
+    }
+    // Zoom disabled, or a horizontal-dominant scroll: pan instead, falling
+    // back to `dy` for mice with no horizontal scroll axis. At its end the
+    // chart lets the page have the scroll, as nested scrollables do.
+    final delta = dx != 0 ? dx : dy;
+    if (widget.panEnabled && _ctx.canPanBy(delta)) {
+      takeWheelScroll(event, () {
+        _momentum.stop();
+        _ctx.panBy(delta);
+      });
     }
   }
 
