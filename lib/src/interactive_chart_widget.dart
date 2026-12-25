@@ -208,7 +208,16 @@ class _InteractiveChartState<T> extends State<InteractiveChart<T>> {
               oldFirst: first.datum,
               oldLength: _ctx.slotCount,
             );
+      final highlighted = _ctx.highlightedIndex;
       _ctx.setSlotCount(widget.data.length, prepended: prepended);
+      if (_ctx.highlightedIndex != highlighted) {
+        // After the frame, as a listener may set state.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            _ctx.announceHighlight();
+          }
+        });
+      }
     }
     _rememberFirst();
     if (widget.controller != oldWidget.controller) {

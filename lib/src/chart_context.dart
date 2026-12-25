@@ -193,7 +193,8 @@ class InteractiveChartContext extends ChangeNotifier {
 
   /// [prepended] is how many slots were inserted before the previous first
   /// one (R-DATA-10): the scroll offset moves by that many slots so the
-  /// visible candles stay exactly where they were.
+  /// visible candles stay exactly where they were, and the highlight with them.
+  /// Call [announceHighlight] after the build if that moved the highlight.
   // ignore: saropa_lints/require_notify_listeners -- runs during build
   void setSlotCount(int count, {int prepended = 0}) {
     if (slotCount == count) {
@@ -210,6 +211,10 @@ class InteractiveChartContext extends ChangeNotifier {
     if (_initialAnchorApplied && prepended > 0) {
       _scrollOffset += prepended * _slotExtent;
       _prependedSlots += prepended;
+      final highlighted = highlightedIndex;
+      if (highlighted != null) {
+        highlightedIndex = highlighted + prepended;
+      }
     }
     _applyInitialAnchorIfNeeded();
     _clampScroll();
@@ -364,6 +369,13 @@ class InteractiveChartContext extends ChangeNotifier {
   /// Lets the owning widget announce state that changed outside of a
   /// gesture (e.g. the very first layout) to controller/callback listeners.
   void announce() => _notifyView();
+
+  /// Like [announce], for a highlight whose index changed because older data
+  /// was put in front of it.
+  void announceHighlight() {
+    _highlight.fire();
+    notifyListeners();
+  }
 
   /// The single `xOf` every layer must use (R-SCALE-2) — index to viewport
   /// pixel, centred on the slot. Time always runs left-to-right; only the

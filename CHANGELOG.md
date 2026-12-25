@@ -1,5 +1,6 @@
 ## Unreleased
 
+* Fixed the crosshair moving to another bar when older data was loaded in front of the highlighted one. `onIndexHighlighted` and the controller now report the bar's new index.
 * Fixed an error when `EventLayer.events` held the same event twice. Each now gets its own icon.
 * Fixed the app hanging until it ran out of memory when the value axis was zoomed in very far. Zooming in now stops while the axis labels can still be told apart.
 * Fixed a `RangeError`, or new bars not showing, when the `data` list was changed in place instead of being replaced.

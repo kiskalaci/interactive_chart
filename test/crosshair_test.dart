@@ -349,6 +349,64 @@ void main() {
     });
   });
 
+  group("older bars loaded in front of the highlighted one", () {
+    for (final kind in [PointerDeviceKind.touch, PointerDeviceKind.mouse]) {
+      testWidgets("the crosshair stays on its bar, ${kind.name}", (
+        tester,
+      ) async {
+        final h = _chart();
+        var data = intSeries(1000, 1400);
+        await tester.pumpWidget(h.app(data));
+        await tester.pumpAndSettle();
+        final at = tester.getTopLeft(_chartFinder) + Offset(h.ctx.xOf(12), 100);
+        if (kind == PointerDeviceKind.touch) {
+          await tester.tapAt(at);
+        } else {
+          final mouse = await tester.createGesture(kind: kind);
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+          await mouse.moveTo(at);
+        }
+        await tester.pumpAndSettle();
+        final bar = data[h.controller.highlightedIndex!];
+        expect(bar, 1012);
+        final lines = [
+          for (final e in _lines.evaluate())
+            tester.getRect(find.byWidget(e.widget)),
+        ];
+        expect(lines, hasLength(2));
+
+        // What a caller that shows the highlighted bar gets to know.
+        final reported = <int?>[];
+        void report() => reported.add(h.controller.highlightedIndex);
+        h.controller.addListener(report);
+        data = [...intSeries(900, 1000), ...data];
+        await tester.pumpWidget(h.app(data));
+        await tester.pumpAndSettle();
+        h.controller.removeListener(report);
+
+        expect(data[h.controller.highlightedIndex!], bar);
+        expect(reported, isNotEmpty);
+        expect(reported.toSet(), {112});
+        expect([
+          for (final e in _lines.evaluate())
+            tester.getRect(find.byWidget(e.widget)),
+        ], lines);
+      });
+    }
+
+    testWidgets("newer bars leave the highlight alone", (tester) async {
+      final h = await _pump(tester);
+      await tester.tapAt(
+        tester.getTopLeft(_chartFinder) + Offset(h.ctx.xOf(12), 100),
+      );
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(h.app(intSeries(0, 410)));
+      await tester.pumpAndSettle();
+      expect(h.controller.highlightedIndex, 12);
+    });
+  });
+
   testWidgets("TC-CROSS-09 the very first pixel highlights the first slot", (
     tester,
   ) async {
